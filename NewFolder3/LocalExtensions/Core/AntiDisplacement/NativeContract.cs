@@ -4,11 +4,13 @@ namespace AntiDisplacementV2;
 
 public static class NativeContract
 {
+    // CN 2026.11.25.0000.0000, reviewed 2026-12-03: same ABI, control flow and actor fields.
+    // Only relocated call/address operands changed. Full-body and host-jump checks remain mandatory.
     // The first eleven bytes may be a host-managed Reloaded jump. Resolve from the untouched body.
     public const string BodySignature = "0F 29 70 E8 0F 28 C1 44 0F 29 50 A8 0F 28 F1 0F 29 78 D8 44 0F 28 D3";
     public const int BodyOffset = 11;
     public const int Length = 327;
-    public const string Sha256 = "6738b4dc5dd61545cbf839a27012e4d78094107b11d55715bff185e75b30386b";
+    public const string Sha256 = "55ba559013461ed2f2e1c30c0001156bff96f90c2d29e92b3e86280d36527656";
     public static bool DiskMatches(ReadOnlySpan<byte> disk) => disk.Length == Length &&
         Convert.ToHexString(SHA256.HashData(disk)).Equals(Sha256, StringComparison.OrdinalIgnoreCase);
 

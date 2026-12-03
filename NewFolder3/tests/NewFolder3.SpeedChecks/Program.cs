@@ -10,6 +10,8 @@ static void Assert(bool result, string message = "Assertion failed")
     if (!result) throw new InvalidOperationException(message);
 }
 
+NativeDiskChecks.Run(Check);
+
 SpeedContext Normal(int floor = 1) => new(new(floor switch
 {
     <= 10 => 770u, <= 20 => 771u, <= 30 => 772u, <= 40 => 782u, <= 50 => 773u,

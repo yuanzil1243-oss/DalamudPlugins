@@ -7,6 +7,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../LocalExtensions/Core/AntiDisplacement/NativeContract.cs" Link="DisplacementNativeContract.cs" />
+    <Compile Include="../../LocalExtensions/Host/ForcedMovement/NativeDefinition.cs" Link="PermissionNativeDefinition.cs" />
+    <Compile Include="../../LocalExtensions/Host/ForcedMovement/NativeDefinitions.generated.cs" Link="PermissionNativeDefinitions.cs" />
     <Compile Include="..\..\LocalExtensions\Host\Movement\SpeedPolicy.cs" Link="SpeedPolicy.cs" />
     <Compile Include="..\..\LocalExtensions\Host\Movement\WalkController.cs" Link="WalkController.cs" />
     <Compile Include="..\..\LocalExtensions\Host\Movement\InstantStartCorrection.cs" Link="InstantStartCorrection.cs" />

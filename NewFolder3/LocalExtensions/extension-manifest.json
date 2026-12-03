@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "upstreamVersion": "0.7.55.23",
   "upstreamCommit": "5cd22e5de549f80a5a577b6500539f690c3b68b5",
-  "localRevision": 7,
+  "localRevision": 8,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2307",
+  "localVersion": "0.7.55.2308",
   "features": [
     "all-verified-deep-dungeon-knockback-and-draw-in-protection",
     "standalone-deep-dungeon-speed-and-anti-kick",

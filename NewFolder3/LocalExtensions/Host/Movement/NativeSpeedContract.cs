@@ -5,7 +5,9 @@ using System.Security.Cryptography;
 namespace MoveSpeedLab;
 
 /// <summary>
-/// Verified against the local CN executable, SHA256 52042b60631cf2c48851b3aaee36e9ec4fedd6d7f2c68f0e9a8c3befb0af9f98.
+/// Verified against CN 2026.11.25.0000.0000 on 2026-12-03, executable SHA256
+/// 15a24e8e26491b0cd0cb210897b8cc3540b786cf9d982e4102f6681fefdb3fb4.
+/// Updater control flow, ABI, field offsets and getter call sites are unchanged; relocated operands were reviewed.
 /// No runtime RVA is stored. Both relative CALLs must resolve to the separately scanned target getter.
 /// The entire bounded updater body must match before either hook is installed. A registered host
 /// entry prefix can be reconstructed only in a managed copy; unknown patches still fail closed.
@@ -14,7 +16,7 @@ internal static class NativeSpeedContract
 {
     internal const string UpdateSignature = "40 53 48 83 EC 50 80 79 3C 00 48 8B D9 0F 84 ?? ?? ?? ?? 48 89 7C 24 68 48 8B 79 20 48 8B CF E8";
     internal const int UpdateLength = 567;
-    internal const string UpdateSha256 = "b23d9f0702a2887978008835d3da253fe500bd6fa09c78181424b4b734c93801";
+    internal const string UpdateSha256 = "e17359b6b969474df6f57adc2d3d3e2b17a257cf1117eab5d79514ba046c5328";
 
     internal static bool Matches(ReadOnlySpan<byte> body, long updater, long target) =>
         body.Length == UpdateLength && updater != 0 && target != 0 &&

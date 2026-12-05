@@ -3,22 +3,22 @@
   "bundles": [
     {
       "scenario": "pt-21-30",
-      "release": "2026-11-25.1",
+      "release": "2026-12-04.1",
       "sha256": {
-        "installed.json": "8721489bb0a0bca53ad0385207297d9b636ec33c06ca0db5bec9293138ef815b",
-        "releases/2026-11-25.1-8e04ba04590e/catalog.json": "8e04ba04590e46668f76b552e43c7de4874ef6e46f89157127db1796c96da933",
-        "releases/2026-11-25.1-8e04ba04590e/catalog.sig.json": "164edcdc4b03afbf33b7265d2c55e52a6a758b21bba0ccd978663974d53c342c",
-        "releases/2026-11-25.1-8e04ba04590e/hoard-yield-catalog.json": "4c4cce5cc6693a964f1d80bd678e55b82005db4d57ec9be76f12a9a9207b1d78"
+        "installed.json": "8325cee0aedb35947609113f411ec678bd49ef14c20d7fac9767ab4622708d14",
+        "releases/2026-12-04.1-02d168ad25e6/catalog.json": "02d168ad25e66d027911f08e5857029cf82dd371356c24dc8ce0a5875c2d88e7",
+        "releases/2026-12-04.1-02d168ad25e6/catalog.sig.json": "8152c36f5fe1e3b6dec817f71207bf74790de1c588334e2f5823d0f2f6524802",
+        "releases/2026-12-04.1-02d168ad25e6/hoard-yield-catalog.json": "833466e1fb0d4a394adf88cbf3cb544e1bdcf44b4bf37e2e7cd9ece509c9f096"
       }
     },
     {
       "scenario": "pt-31-40",
-      "release": "2026-11-25.1",
+      "release": "2026-12-04.1",
       "sha256": {
-        "installed.json": "b88464acf147586af93129bf8faa5f5ce0577b437a2a1012fb4670dd49387639",
-        "releases/2026-11-25.1-786192728d34/catalog.json": "786192728d34348e2fc0caae9bf8b5621d05df735e2337da62fba0a0a403fe10",
-        "releases/2026-11-25.1-786192728d34/catalog.sig.json": "2e641798b71a3ed102c6e53208d4083b9382175ddf8aa1020301fac5adc97d5e",
-        "releases/2026-11-25.1-786192728d34/hoard-yield-catalog.json": "baad9631ea9fe115b7a3db6512239d207d82666a98312eedf70de2673a3cab4a"
+        "installed.json": "c8b8dcfb00cc13c7f0f21369c6f8eb5469fdb8e08461601dc85fdc0e277d5c89",
+        "releases/2026-12-04.1-2463d64f43ba/catalog.json": "2463d64f43ba53af689248de12b79c3c2c8fc9a9f4ea443467d715f7e395b506",
+        "releases/2026-12-04.1-2463d64f43ba/catalog.sig.json": "5e2ad5ba0af34ffdbc747555fd52aaf05fea27ce1b05f2a9024ef276522369fb",
+        "releases/2026-12-04.1-2463d64f43ba/hoard-yield-catalog.json": "c4b693a830baa420439093a8b0607a218922465fc7ee404d385669c144e50781"
       }
     }
   ]

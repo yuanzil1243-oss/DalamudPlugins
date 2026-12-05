@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "upstreamVersion": "0.7.55.23",
-  "upstreamCommit": "5cd22e5de549f80a5a577b6500539f690c3b68b5",
-  "localRevision": 8,
+  "upstreamVersion": "0.7.55.24",
+  "upstreamCommit": "0429b01333436627421b8b45edb9a19671d08b3c",
+  "localRevision": 1,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2308",
+  "localVersion": "0.7.55.2401",
   "features": [
     "all-verified-deep-dungeon-knockback-and-draw-in-protection",
     "standalone-deep-dungeon-speed-and-anti-kick",
@@ -31,7 +31,7 @@
     "terminal-reward-exit-wait-retry",
     "all-terminal-native-exits",
     "scoreboard-before-exit-completion",
-    "upstream-23-stable-passage-room-routing",
+    "upstream-24-encounter-navigation",
     "deep-dungeon-only-gcd-stall-protection",
     "registered-host-hook-prefix-validation-for-hot-reload",
     "aetherpool-original-job-eligibility-and-character-loading-wait",
@@ -60,7 +60,10 @@
     "failure-restart-success-count-regression",
     "result-exit-receipt-handoff",
     "cancel-pending-floorset-pause",
-    "character-scoped-aetherpool-grip-loop"
+    "character-scoped-aetherpool-grip-loop",
+    "item-owned-bounded-boss-approach-preparation",
+    "manual-input-yields-ordinary-navigation",
+    "signed-detailed-maps-2026-12-04.1"
   ],
   "mapScenarios": [
     "pt-21-30",

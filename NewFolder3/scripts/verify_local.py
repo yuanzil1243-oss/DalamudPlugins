@@ -7,7 +7,7 @@ from map_bundle import verify
 
 PAYLOAD = {'NewFolder3.dll','NewFolder3.json','DeepDungeon.Fsd.Core.dll','DeepDungeon.Fsd.Runtime.dll',
     'DeepDungeon.Fsd.Dalamud.dll','DeepDungeon.MechanicRuntime.dll','FFXIVClientStructs.Expansion.dll',
-    'OmenTools.dll','GuerrillaNtp.dll','TerraFX.Interop.Windows.dll','TinyPinyin.dll'}
+    'OmenTools.dll','GuerrillaNtp.dll','TinyPinyin.dll'}
 
 def audit():
     meta=check();base=meta['upstreamCommit']

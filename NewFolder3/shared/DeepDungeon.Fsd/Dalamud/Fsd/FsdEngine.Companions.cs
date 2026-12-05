@@ -101,7 +101,7 @@ internal partial class FsdEngine
     private static string GetRotationProviderLabel(FsdRotationProvider provider)
     {
         int index = Array.IndexOf(RotationProviderOptions, provider);
-        return index >= 0 ? RotationProviderLabels[index] : "自訂";
+        return index >= 0 ? RotationProviderLabels[index] : "未選擇";
     }
 
     private void DrawRotationSettings()
@@ -115,6 +115,8 @@ internal partial class FsdEngine
             settings.Provider = RotationProviderOptions[provider];
             _configuration.Save();
         }
+        if (provider < 0)
+            ImGui.TextUnformatted("請重新選擇自動輸出插件。");
         if (settings.Provider == FsdRotationProvider.Custom)
         {
             string on = settings.CustomEnableCommand ?? string.Empty;

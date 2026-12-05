@@ -48,6 +48,7 @@ internal static class Program
         passed += RelicOffenseItemTests.Run();
         passed += FreeBlindSearchTests.Run();
         passed += TriggerCounterTests.Run();
+        passed += BossApproachAndManualInputTests.Run();
         Console.WriteLine($"NewFolder3 contract tests: {passed} passed");
         return 0;
     }

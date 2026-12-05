@@ -31,6 +31,7 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/GameState/DetailedMapCatalogManager.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSite.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSiteDriver.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/NavigationSurface.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteWorkOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/FloorWorkPolicy.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorExplorationController.cs',
@@ -100,6 +101,7 @@ def additions(root):
     files.append(root/'tests/NewFolder3.ContractTests/RelicOffenseItemTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/FreeBlindSearchTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/TriggerCounterTests.cs')
+    files.append(root/'tests/NewFolder3.ContractTests/BossApproachAndManualInputTests.cs')
     files.append(root/'tests/Test-VersionSwitch.ps1')
     return sorted(set(files))
 
@@ -148,7 +150,7 @@ def apply(overlay,upstream,output,revision,ref):
     official=re.search(r'<Version>([^<]+)</Version>',project).group(1)
     version=make_version(official,revision)
     if output.exists(): raise ValueError('Output already exists; source and prior builds must remain untouched')
-    subprocess.run(['git','clone','-c','core.longpaths=true','--no-hardlinks','--no-checkout',str(upstream),str(output)],check=True)
+    subprocess.run(['git','clone','-c','core.longpaths=true','-c','core.autocrlf=false','--no-hardlinks','--no-checkout',str(upstream),str(output)],check=True)
     branch='codex/local-extensions-'+version
     existing=set(git(output,'for-each-ref','--format=%(refname:short)','refs/heads/').decode().splitlines())
     suffix=2
@@ -176,17 +178,17 @@ def apply(overlay,upstream,output,revision,ref):
         text=re.sub(rf'<{tag}>[^<]+</{tag}>',f'<{tag}>{version}</{tag}>',text)
     extra=''.join(f'\n    <{tag}>{version}</{tag}>' for tag in ('AssemblyVersion','FileVersion') if f'<{tag}>' not in text)
     text=text.replace(f'<Version>{version}</Version>',f'<Version>{version}</Version>'+extra)
-    path.write_text(text,encoding='utf-8')
+    path.write_text(text,encoding='utf-8',newline='\n')
     path=output/'NewFolder3.json';plugin=json.loads(path.read_text(encoding='utf-8-sig'))
     plugin['AssemblyVersion']=version
     plugin['Name']='NewFolder3'
     plugin['Punchline']=re.sub(r'基于官方 \.\d+',f'基于官方 .{official.split(".")[-1]}',plugin.get('Punchline',''))
     plugin['Description']=re.sub(r'^基于原作者 [\d.]+ 的[^。]+。',
         f'基于原作者 {official} 的本地修改版 {version}。',plugin.get('Description',''))
-    path.write_text(json.dumps(plugin,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    path.write_text(json.dumps(plugin,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n')
     path=output/'LocalExtensions/extension-manifest.json';meta=json.loads(path.read_text(encoding='utf-8'))
     meta.update(upstreamVersion=official,upstreamCommit=commit,localRevision=revision,localVersion=version)
-    path.write_text(json.dumps(meta,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    path.write_text(json.dumps(meta,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n')
     remote=git(upstream,'remote','get-url','origin').decode().strip()
     subprocess.run(['git','-C',str(output),'remote','set-url','origin',remote],check=True)
     check(output)

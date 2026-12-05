@@ -50,10 +50,10 @@ for entry in feed:
     for key in ['Author','Name','Punchline','Description','InternalName','RepoUrl','IconUrl','AssemblyVersion','DalamudApiLevel']:
         require(metadata[key]==entry[key], 'Feed/package metadata differs: '+key)
     dlls={path:digest(value) for path,value in files.items() if path.endswith('.dll')}
-    require(dlls==info['testedRuntimeDlls'] and len(dlls)==10, 'Changed or unexpected runtime DLLs')
+    require(dlls==info['testedRuntimeDlls'] and len(dlls)==9, 'Changed or unexpected runtime DLLs')
     expected_dlls={'NewFolder3.dll','DeepDungeon.Fsd.Core.dll','DeepDungeon.Fsd.Runtime.dll',
         'DeepDungeon.Fsd.Dalamud.dll','DeepDungeon.MechanicRuntime.dll','FFXIVClientStructs.Expansion.dll',
-        'OmenTools.dll','GuerrillaNtp.dll','TerraFX.Interop.Windows.dll','TinyPinyin.dll'}
+        'OmenTools.dll','GuerrillaNtp.dll','TinyPinyin.dll'}
     require(set(dlls)==expected_dlls, 'Unexpected DLL dependency set')
     for path in files:
         p=PurePosixPath(path)
@@ -98,12 +98,12 @@ for entry in feed:
     maps=verify(ROOT/name/'DetailedMaps',ROOT/name)
     require({x['scenario'] for x in maps['bundles']}=={'pt-21-30','pt-31-40'},'Wrong map scopes')
     for bundle in maps['bundles']:
-        require(bundle['release']=='2026-11-25.1','Unexpected map release')
+        require(bundle['release']=='2026-12-04.1','Unexpected map release')
         for path,sha in bundle['sha256'].items():
             require(digest(files['DetailedMaps/'+bundle['scenario']+'/'+path])==sha,'Package/source map mismatch')
     require(digest((ROOT/name/'NewFolder3-release.json').read_bytes())==info['upstreamFeedSha256'],
             'Upstream source feed was replaced')
-    print(f"PASS {name} {info['version']}: feed, package, 10 tested DLLs, source/overlay, maps and checksums")
+    print(f"PASS {name} {info['version']}: feed, package, 9 tested DLLs, source/overlay, maps and checksums")
 
 legacy=ROOT/'archive/NewFolder3/0.7.55.83-final-local'; sealed=read(legacy/'ARCHIVE-MANIFEST.json')
 require(sealed['repositoryCommit']=='b3420b1d88faa13a26e8c7d4f8b4c4ac66cc247c' and len(sealed['files'])==857,

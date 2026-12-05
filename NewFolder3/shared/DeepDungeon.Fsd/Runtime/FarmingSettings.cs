@@ -37,7 +37,7 @@ public sealed partial class FarmingSettings
         }
         value.BandedEnabled ??= mode == FarmingMode.Hoard && legacy.NecromancerAutoBandedFarmEnabled;
         var targets = FarmingTargetPolicy.Constrain(mode, new(value.BandedEnabled.Value,
-            value.OpenGold, value.OpenSilver, value.OpenBronze));
+            value.OpenGold, mode == FarmingMode.Aetherpool || value.OpenSilver, value.OpenBronze));
         value.BandedEnabled = targets.Hoard;
         value.OpenGold = targets.Gold;
         value.OpenSilver = targets.Silver;

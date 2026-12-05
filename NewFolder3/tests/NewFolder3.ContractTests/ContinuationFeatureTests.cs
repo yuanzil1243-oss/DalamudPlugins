@@ -77,7 +77,8 @@ internal static class ContinuationFeatureTests
             Check("ordinary-and-achievement-separate-" + dungeon, () =>
             {
                 Assert(descent.OrdinaryDescent && descent.DisplayName == "普通下底" && descent.StartFloor == highest);
-                Assert(!original.OrdinaryDescent && original.DisplayName == "死靈術士" && original.StartFloor == 1);
+                string title = dungeon switch { 1 => "死靈術士", 2 => "孤膽英雄", _ => "光耀之人" };
+                Assert(!original.OrdinaryDescent && original.DisplayName == title && original.StartFloor == 1);
                 Assert(descent.Mode == original.Mode && !descent.BandedEnabled && descent.OpenGold && descent.OpenSilver);
                 Assert(JsonSerializer.Deserialize<FarmingPlan>(JsonSerializer.Serialize(descent)) == descent);
             });

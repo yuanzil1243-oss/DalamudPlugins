@@ -1,15 +1,15 @@
 {
   "Author": "John Smith / Yuzi",
   "Name": "NewFolder3",
-  "Punchline": "基于官方 .24，更新导航与妖宫详细地图，修复开怪准备停滞",
+  "Punchline": "统一模式入口、修复续打循环衔接、继承设置与触发次数",
   "InternalName": "NewFolder3",
   "IconUrl": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/NewFolder3/icon.png",
-  "AssemblyVersion": "0.7.55.2401",
+  "AssemblyVersion": "0.7.55.2402",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
   "RepoUrl": "https://github.com/yuanzil1243-oss/DalamudPlugins",
-  "Description": "基于原作者 0.7.55.24 的本地修改版 0.7.55.2401。保留官方新版战斗、探索与避障策略，适配原有扩展壳。修复射程外技能动作锁反复打断Boss进场的问题；普通导航收到手动移动输入时让行，松开后接续。随包更新妖宫21–30、31–40两套2026-12-04.1原签名详细地图。保留移速与最大加速度、防踢、GCD保护、防击退、强制移动、触发计数、续打、保档及循环规则。更新保留配置、地图缓存与暂停记录；请只加载一份NewFolder3。"
+  "Description": "基于原作者 0.7.55.24 的修改版 0.7.55.2402。探索与下底统一入口，按地宫选择自由探索、普通下底或称号预设。妖宫合并强化与兑换，固定开启银箱。本内按所选预设续打，完成后按循环设置接续。更新时保留旧设置，按有效备份恢复触发次数。随包附妖宫 21–30、31–40 详细地图。"
 }

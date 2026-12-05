@@ -4,10 +4,13 @@ using System.Text.Json.Nodes;
 
 namespace DeepDungeon.Fsd.Runtime;
 
-/// <summary>Translate only the two enum values written by the retired local branch.</summary>
+/// <summary>Preserve the configuration at each upgrade and migrate retired local mode values.</summary>
 public static class LegacyConfigurationCompatibility
 {
-    public sealed record Result(string Json, bool Changed, int? LegacyMode, string? BackupPath = null);
+    public sealed record Result(string Json, bool Changed, int? LegacyMode, string? BackupPath = null)
+    {
+        public string? UpgradeBackupPath { get; init; }
+    }
 
     public static Result Normalize(string json)
     {
@@ -53,19 +56,30 @@ public static class LegacyConfigurationCompatibility
         return new(root.ToJsonString(new() { WriteIndented = true }) + "\n", true, mode);
     }
 
-    public static Result PrepareFile(string path)
+    public static Result PrepareFile(string path, Version? loadingVersion = null)
     {
-        if (!File.Exists(path)) return new(string.Empty, false, null);
-        byte[] original = File.ReadAllBytes(path);
-        var result = Normalize(Encoding.UTF8.GetString(original).TrimStart('\uFEFF'));
-        if (!result.Changed) return result;
-        string hash = Convert.ToHexString(SHA256.HashData(original)).ToLowerInvariant();
+        byte[] original;
+        try { original = File.ReadAllBytes(path); }
+        catch (FileNotFoundException) { return new(string.Empty, false, null); }
+        catch (DirectoryNotFoundException) { return new(string.Empty, false, null); }
+
         string directory = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), "LocalCompatibilityBackups");
-        Directory.CreateDirectory(directory);
+        string? upgradeBackup = null;
+        if (loadingVersion != null)
+        {
+            upgradeBackup = Path.Combine(directory, $"before-{loadingVersion}.json");
+            PreserveSnapshot(upgradeBackup, original);
+        }
+
+        var result = Normalize(Encoding.UTF8.GetString(original).TrimStart('\uFEFF')) with { UpgradeBackupPath = upgradeBackup };
+        if (!result.Changed) return result;
+
+        string hash = Convert.ToHexString(SHA256.HashData(original)).ToLowerInvariant();
         string backup = Path.Combine(directory, "configuration-" + hash + ".json");
-        if (!File.Exists(backup)) File.WriteAllBytes(backup, original);
+        PreserveSnapshot(backup, original);
         if (!File.ReadAllBytes(backup).AsSpan().SequenceEqual(original))
             throw new IOException("Legacy configuration backup did not verify; no configuration changed.");
+
         string temporary = path + ".compat-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -76,5 +90,21 @@ public static class LegacyConfigurationCompatibility
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         return result with { BackupPath = backup };
+    }
+
+    private static void PreserveSnapshot(string path, byte[] original)
+    {
+        if (File.Exists(path)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, original);
+            if (!File.ReadAllBytes(temporary).AsSpan().SequenceEqual(original))
+                throw new IOException("Configuration snapshot did not verify.");
+            try { File.Move(temporary, path); }
+            catch (IOException) when (File.Exists(path)) { } // Keep the first snapshot for this version.
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 }

@@ -60,6 +60,32 @@ internal static class TriggerCounterTests
                 Require(!c.Flush() && c.SaveError != null && File.ReadAllText(path) == captured);
             }));
         }
+        Check("upgrade-snapshot-restores-own-totals-after-reset", () => WithFile(path =>
+        {
+            var previous = new FeatureTriggerCountData(1, 8, 13, 21);
+            Write(path, previous);
+            string identity = Path.GetDirectoryName(Path.GetDirectoryName(path)!)!;
+            string other = Path.Combine(identity, "NewFolder3ULab", "LocalCompatibilityBackups", "trigger-counts-before-0.7.55.2401.json");
+            Write(other, new(1, 100, 200, 300));
+            var version = new Version(0, 7, 55, 2401);
+            using (var counters = new FeatureTriggerCounters(path, version))
+                Require(counters.Snapshot() == previous);
+            Write(path, new(1, 0, 3, 0));
+            using (var counters = new FeatureTriggerCounters(path, new Version(0, 7, 55, 2402)))
+            {
+                Require(counters.Snapshot() == previous);
+                counters.Record(FeatureTriggerKind.ForcedMovement);
+                Require(counters.Flush());
+            }
+            using (var reloaded = new FeatureTriggerCounters(path, version))
+                Require(reloaded.Snapshot() == previous with { ForcedMovement = 14 });
+            File.Delete(path);
+            File.Delete(path + ".bak");
+            using var restored = new FeatureTriggerCounters(path, new Version(0, 7, 55, 2501));
+            Require(restored.Snapshot() == previous && restored.Flush() && File.Exists(path));
+            string backup = Path.Combine(identity, "LocalCompatibilityBackups", "trigger-counts-before-0.7.55.2401.json");
+            Require(JsonSerializer.Deserialize<FeatureTriggerCountData>(File.ReadAllBytes(backup)) == previous);
+        }));
         Check("failed-save-keeps-memory-and-retries", () => WithFile(path =>
         {
             string parent = Path.GetDirectoryName(path)!; File.WriteAllText(parent, "fixture obstacle");

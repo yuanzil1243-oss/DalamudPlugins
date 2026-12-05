@@ -293,7 +293,7 @@ namespace DeepDungeon.Fsd.Dalamud
 				UiHelpers.DrawGrayTipText("Full Self-Delving (Supervised) in Deep Dungeons");
 				ImGui.Indent();
                 bool hostAssistActive = _ddHost?.AssistModeActive == true;
-                DrawFarmingSelection(hostAssistActive || ProgressionPauseLocked);
+                DrawFarmingSelection(hostAssistActive || _ddHost?.FsdActive == true || ProgressionPauseLocked);
                 var liveMaps = Map.FloorMapSource.Live;
                 if (liveMaps != null)
                 {
@@ -402,6 +402,7 @@ namespace DeepDungeon.Fsd.Dalamud
                 if (_checkpointIssue is { } issue)
                     ImGui.TextWrapped(issue.Message);
 
+                DrawContinuationSourceChoice();
                 DrawFarmingOptions();
 
                     ImGui.Separator();

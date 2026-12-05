@@ -42,6 +42,7 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Scenarios/FarmingScenario.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/DungeonEntryController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/DungeonExitController.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/DungeonEntryController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/EntranceWindowCleanup.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/GenericDeleteSaveFlow.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/LeaveDutyFlow.cs',

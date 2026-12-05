@@ -19,6 +19,8 @@ internal sealed partial class FarmingSession
 
     internal void ConfirmDutyAttachment() => PendingDutyAttachment = false;
 
+    internal void ConfirmCompletedContinuationWithoutSource() => NeedsContinuationSource = false;
+
     internal void BindContinuationSource(SaveSlotSnapshot slot)
     {
         if (!NeedsContinuationSource || OwnedSlot >= 0 || slot.Index is < 0 or > 1 || slot.Empty)

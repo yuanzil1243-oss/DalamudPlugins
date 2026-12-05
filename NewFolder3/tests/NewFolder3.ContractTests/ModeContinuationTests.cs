@@ -135,6 +135,52 @@ internal static class ModeContinuationTests
                 throw new Exception("Read-only result binding allowed entry."); }
             catch (ArgumentException) { }
         });
+        Check("ambiguous-source-requires-current-explicit-row-before-restart", () =>
+        {
+            var settings = Settings(4, "free");
+            var preferences = settings.Farming.GetFreeExplorationPreferences();
+            preferences.EndFloor = 30;
+            preferences.Cycles = 2;
+            var plan = Create(settings, 21);
+            var session = new FarmingSession(plan);
+            session.AttachCurrentDuty(21);
+            session.ConfirmDutyAttachment();
+            var binding = new PreparedSaveBinding(maxFloor: 100) { ContinuationResultFloor = 21 };
+            var first = Slot(0, 21);
+            var actual = Slot(1, 31);
+            Assert(!binding.Observe([first, actual], out _, out _) && binding.ContinuationChoices.Count == 2);
+            binding.ConfirmedContinuationChoice = actual;
+            actual = actual with { RowFingerprint = new string('B', 64) };
+            Assert(!binding.Observe([first, actual], out _, out _) && binding.ContinuationChoices.Count == 2);
+            binding.ConfirmedContinuationChoice = actual;
+            Assert(binding.Observe([first, actual], out var source, out _) && source == actual);
+            session.BindContinuationSource(source);
+            var decision = FarmingSessionPolicy.Decide(plan, new(21, true, false, false, false));
+            Assert(decision is { CountCycle: true, DeleteOwnedSave: true, NextFloor: 21 });
+            Assert(OwnedSavePolicy.ValidateForDeletion([first, actual], session.OwnedSlot, 21, source) == null);
+            session.ConfirmOwnedSaveDeleted();
+            session.CompleteAttempt(decision, 0);
+            Assert(session.NextFloor == plan.StartFloor && session.OwnedSlot == -1);
+        });
+        Check("completed-cycle-can-restart-after-both-slots-cleared", () =>
+        {
+            var rows = new[] { new SaveSlotSnapshot(0, true, 0, "空檔"), new SaveSlotSnapshot(1, true, 0, "空檔") };
+            var incomplete = new PreparedSaveBinding(maxFloor: 100) { ContinuationResultFloor = 21 };
+            Assert(!incomplete.Observe(rows, out _, out _) && !incomplete.CompletedContinuationWithoutSource);
+            var completed = new PreparedSaveBinding(maxFloor: 100)
+                { ContinuationResultFloor = 21, AllowCompletedContinuationWithoutSource = true };
+            Assert(!completed.Observe([rows[0], Slot(1, 51)], out _, out _));
+            Assert(completed.Observe(rows, out _, out _) && completed.CompletedContinuationWithoutSource && completed.Pinned == null);
+            var settings = Settings(4, "free");
+            settings.Farming.GetFreeExplorationPreferences().EndFloor = 30;
+            var plan = Create(settings, 21);
+            var session = new FarmingSession(plan);
+            session.AttachCurrentDuty(21);
+            session.ConfirmDutyAttachment();
+            session.ConfirmCompletedContinuationWithoutSource();
+            session.CompleteAttempt(FarmingSessionPolicy.Decide(plan, new(21, true, false, false, false)), 0);
+            Assert(!session.NeedsContinuationSource && session.OwnedSlot == -1 && session.NextFloor == 21);
+        });
         Check("external-source-binding-preserves-current-and-next-origins", () =>
         {
             var settings = Settings(1, "ordinary"); var plan = Create(settings, 11);

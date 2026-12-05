@@ -10,6 +10,14 @@ internal sealed partial class FarmingScenario
     private DungeonEntryController? _continuationVerification;
     private PreparedSaveBinding? _continuationSource;
     private bool _stopAfterAttempt;
+    internal IReadOnlyList<SaveSlotSnapshot> ContinuationChoices => _continuationSource?.ContinuationChoices ?? [];
+
+    internal void ConfirmContinuationChoice(SaveSlotSnapshot slot)
+    {
+        if (_context is { Duty.IsInDuty: false } && _continuationSource is { } source &&
+            source.ContinuationChoices.Contains(slot)) source.ConfirmedContinuationChoice = slot;
+    }
+
 
     private bool TryAttachSelectedMode(RunContext ctx)
     {
@@ -40,7 +48,10 @@ internal sealed partial class FarmingScenario
         if (_continuationVerification == null)
         {
             _continuationSource = new(maxFloor: session.Plan.MaxFloor)
-                { ContinuationResultFloor = _entryFloor };
+            {
+                ContinuationResultFloor = _entryFloor,
+                AllowCompletedContinuationWithoutSource = decision is { CountCycle: true, DeleteOwnedSave: true }
+            };
             // Verification only: no save selection, entry, confirmation or deletion.
             _continuationVerification = new(_dungeon, _entryFloor,
                 prepared: _continuationSource, verifyOnly: true);
@@ -48,15 +59,32 @@ internal sealed partial class FarmingScenario
         }
         var result = _continuationVerification.Update();
         if (result.Outcome == EntryOutcome.Pending) return false;
-        if (result.Outcome != EntryOutcome.SourceVerified || _continuationSource?.Pinned is not { } slot)
+        if (result.Outcome != EntryOutcome.SourceVerified)
         {
+            ctx.StatusLine = result.Reason;
             ctx.StatusIsError = true;
             _complete = true;
             return false;
         }
-        session.BindContinuationSource(slot);
-        ctx.RecordDiagnostic?.Invoke("local-mode-continuation-source-verified", new
-        { slot.Index, slot.StartFloor, slot.RowFingerprint, entry = _entryFloor });
+        if (_continuationSource?.CompletedContinuationWithoutSource == true)
+        {
+            session.ConfirmCompletedContinuationWithoutSource();
+            _localDeleteDone = true;
+            ctx.RecordDiagnostic?.Invoke("local-mode-continuation-both-slots-empty", new { entry = _entryFloor });
+        }
+        else if (_continuationSource?.Pinned is { } slot)
+        {
+            session.BindContinuationSource(slot);
+            ctx.RecordDiagnostic?.Invoke("local-mode-continuation-source-verified", new
+            { slot.Index, slot.StartFloor, slot.RowFingerprint, entry = _entryFloor });
+        }
+        else
+        {
+            ctx.StatusLine = "未能確認本次續打的存檔。";
+            ctx.StatusIsError = true;
+            _complete = true;
+            return false;
+        }
         _continuationVerification.Dispose();
         _continuationVerification = null;
         return true;

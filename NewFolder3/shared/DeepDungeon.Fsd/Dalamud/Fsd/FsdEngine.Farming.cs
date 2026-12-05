@@ -9,9 +9,6 @@ namespace DeepDungeon.Fsd.Dalamud;
 internal partial class FsdEngine
 {
     private string? _farmingError;
-    private static readonly string[] FarmingModeLabels =
-        ["挖寶藏", "強化／陶片", "寶藏發現成就", "死靈術士", "普通下底（最高起點）", "自由探索", "循環刷強化／聚魔柄"];
-    private static readonly string[] ProgressionModeLabels = ["死靈術士（1 層起）", "普通下底（最高起點）", "自由探索", "循環刷強化／聚魔柄"];
     private static readonly string[] HoardFloorsetLabels = ["21–30 層", "31–40 層"];
     private static readonly string[] FarmingDungeonLabels = ["朝聖交錯路", "死者宮殿", "天之御柱"];
 
@@ -49,37 +46,23 @@ internal partial class FsdEngine
                 _fsfScenarioIndex = 1;
                 _configuration.NecromancerFsdScenarioIndex = 1;
             }
+            if (settings.DungeonId == 4 && !settings.RelicMaterial && !settings.FreeExploration && settings.Mode != FarmingMode.DeepProgression)
+                settings.StartFromHighestFloor = false;
             _configuration.Save();
             _farmingError = null;
         }
         ImGui.EndDisabled();
 
+        DrawFarmingModeSelector(running);
         bool pt = settings.DungeonId == 4;
-        var effectiveMode = settings.RelicMaterial ? FarmingMode.Hoard : pt ? settings.Mode : FarmingMode.DeepProgression;
-        int mode = settings.RelicMaterial ? (pt ? 6 : 3) : settings.FreeExploration ? (pt ? 5 : 2) : settings.StartFromHighestFloor && effectiveMode == FarmingMode.DeepProgression ? (pt ? 4 : 1)
-            : pt ? (int)effectiveMode : 0;
-        var labels = pt ? FarmingModeLabels : ProgressionModeLabels;
-        ImGui.BeginDisabled(running);
-        ImGui.SetNextItemWidth(260);
-        if (ImGui.Combo("模式##fsdMode", ref mode, labels, labels.Length))
-        {
-            settings.FreeExploration = mode == (pt ? 5 : 2);
-            settings.StartFromHighestFloor = !settings.FreeExploration && mode == (pt ? 4 : 1);
-            settings.RelicMaterial = mode == (pt ? 6 : 3);
-            settings.Mode = settings.RelicMaterial ? FarmingMode.Hoard
-                : !pt || settings.StartFromHighestFloor || settings.FreeExploration ? FarmingMode.DeepProgression : (FarmingMode)mode;
-            _configuration.Save();
-            _farmingError = null;
-        }
-        ImGui.EndDisabled();
-
-        effectiveMode = settings.RelicMaterial ? FarmingMode.Hoard : pt ? settings.Mode : FarmingMode.DeepProgression;
         if (settings.FreeExploration)
         {
             DrawFreeExplorationSelection(running);
             return;
         }
         ImGui.BeginDisabled(running);
+        bool preparedStrength = DrawStrengthSaveSource();
+        var effectiveMode = settings.RelicMaterial ? FarmingMode.Hoard : pt ? settings.Mode : FarmingMode.DeepProgression;
         if (settings.RelicMaterial)
             DrawRelicPresetSelection();
         else if (effectiveMode == FarmingMode.Hoard)
@@ -93,8 +76,8 @@ internal partial class FsdEngine
                 _configuration.Save();
             }
         }
-        else if (effectiveMode == FarmingMode.Aetherpool)
-            ImGui.TextWrapped("準備1份較多跳層松杜香的任意起點層存檔");
+        else if (preparedStrength)
+            ImGui.TextWrapped("請準備一份 1、11 或 21 層的妖宮存檔。");
         else if (effectiveMode == FarmingMode.HoardDiscovery)
             ImGui.TextWrapped("準備1份有至少1個感知寶藏的任意起點層存檔");
         ImGui.EndDisabled();
@@ -137,13 +120,14 @@ internal partial class FsdEngine
         changed |= ImGui.Checkbox("開啟金寶箱", ref gold);
         ImGui.EndDisabled();
         ImGui.BeginDisabled(!editableChests && FarmingTargetPolicy.LocksSilverBronze(mode) ||
-            !currentDuty && (_configuration.Farming.RelicMaterial || mode == FarmingMode.Aetherpool && silver && !bronze));
+            !currentDuty && (_configuration.Farming.RelicMaterial || mode == FarmingMode.Aetherpool));
         changed |= ImGui.Checkbox("開啟銀寶箱", ref silver);
         ImGui.EndDisabled();
-        ImGui.BeginDisabled(!editableChests && FarmingTargetPolicy.LocksSilverBronze(mode) ||
-            !currentDuty && mode == FarmingMode.Aetherpool && bronze && !silver);
+        ImGui.BeginDisabled(!editableChests && FarmingTargetPolicy.LocksSilverBronze(mode));
         changed |= ImGui.Checkbox("開啟銅寶箱", ref bronze);
         ImGui.EndDisabled();
+        if (pt && (_configuration.Farming.RelicMaterial || mode == FarmingMode.Aetherpool) && ImGui.IsItemHovered())
+            ImGui.SetTooltip("要刷陶片，請勾選銅寶箱。");
         if (changed && (!currentDuty || TrySetCurrentDutyChestTargets(gold, silver, bronze)))
         {
             preferences.BandedEnabled = hoard;
@@ -281,7 +265,7 @@ internal partial class FsdEngine
         if (mode == FarmingMode.DeepProgression && dungeonId is 1 or 2 &&
             Service.LocalPlayer?.ClassJob.RowId is not (23 or 31 or 38))
         {
-            error = "死宮／天宮死靈術士模式僅支援機工士、吟遊詩人、舞者。請切換職業後再啟動。";
+            error = "此地宮的下底模式僅支援機工士、吟遊詩人、舞者。請切換職業後再啟動。";
             return false;
         }
         var (hoard, gold, silver, bronze) = targets;

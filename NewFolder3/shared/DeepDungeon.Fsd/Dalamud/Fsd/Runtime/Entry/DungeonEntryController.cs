@@ -148,7 +148,14 @@ internal sealed class DungeonEntryController : IDisposable
             if (_prepared != null)
             {
                 if (!BindPrepared(ui.Slots, out string error))
+                {
+                    if (_verifyOnly && _prepared.ContinuationChoices.Count > 0)
+                    {
+                        SetStatus("請在 FSD 面板確認本次續打的存檔。");
+                        return Result;
+                    }
                     return Fail(error, sourceConflict: true);
+                }
                 if (_verifyOnly) { _verifiedSource = true; return Result; }
             }
             else if (_bound == null)
@@ -221,7 +228,7 @@ internal sealed class DungeonEntryController : IDisposable
     private bool BindPrepared(IReadOnlyList<SaveSlotSnapshot> slots, out string error)
     {
         if (!_prepared!.Observe(slots, out var source, out error)) return false;
-        _bound = source;
+        if (!_prepared.CompletedContinuationWithoutSource) _bound = source;
         if (_context != null) _context.PreparedSaveDescription = _prepared.Description;
         return true;
     }

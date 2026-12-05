@@ -80,9 +80,7 @@ public sealed partial class Plugin : IDalamudPlugin, IDisposable
             nativeInteropInitialized = true;
             ExpansionInterop.Initialize(sigScanner.SearchBase);
 
-            LocalConfigurationUpgrade.Prepare(pluginInterface, pluginLog);
-            _configuration =
-                pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+            _configuration = LocalConfigurationUpgrade.Load(pluginInterface, pluginLog);
             _configuration.Initialize(pluginInterface);
             triggerCounters = _configuration.TriggerCounters;
             DeleteLegacyRejectedUploads(pluginInterface.GetPluginConfigDirectory(), pluginLog);

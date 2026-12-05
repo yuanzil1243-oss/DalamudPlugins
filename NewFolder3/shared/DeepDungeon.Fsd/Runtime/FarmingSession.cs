@@ -87,6 +87,10 @@ internal sealed class PreparedSaveBinding
     public int MaxFloor { get; private set; }
     public bool RequireCheckpointMatch { get; private set; }
     internal int? ContinuationResultFloor { get; init; }
+    internal bool AllowCompletedContinuationWithoutSource { get; init; }
+    internal bool CompletedContinuationWithoutSource { get; private set; }
+    internal IReadOnlyList<SaveSlotSnapshot> ContinuationChoices { get; private set; } = [];
+    internal SaveSlotSnapshot? ConfirmedContinuationChoice { get; set; }
     internal int? FailedAttemptFloor { get; init; }
     public string Description => Pinned is { } value ? $"存檔 {value.Index + 1}，起點 {value.StartFloor} 層" : "唯一存檔待讀取";
 
@@ -119,8 +123,31 @@ internal sealed class PreparedSaveBinding
         }
         if (ContinuationResultFloor is { } entry)
         {
-            if (!ContinuationSavePolicy.TryResolve(slots, entry, MaxFloor, out source, out error)) return false;
+            if (AllowCompletedContinuationWithoutSource && ConfirmedContinuationChoice == null &&
+                ContinuationSavePolicy.BothSlotsEmpty(slots))
+            {
+                source = default;
+                error = string.Empty;
+                ContinuationChoices = [];
+                CompletedContinuationWithoutSource = true;
+                return true;
+            }
+            var candidates = ContinuationSavePolicy.Candidates(slots, entry, MaxFloor);
+            if (ConfirmedContinuationChoice is { } confirmed && candidates.Contains(confirmed))
+                source = confirmed;
+            else if (ConfirmedContinuationChoice == null && candidates.Length == 1)
+                source = candidates[0];
+            else
+            {
+                source = default;
+                ContinuationChoices = candidates.Length > 1 || ConfirmedContinuationChoice.HasValue ? candidates : [];
+                ConfirmedContinuationChoice = null;
+                error = "無法唯一確認本次續打的存檔；保留全部存檔。";
+                return false;
+            }
+            ContinuationChoices = [];
             Pinned = source;
+            error = string.Empty;
             return true;
         }
         if (!PreparedSavePolicy.TryResolve(slots, Reusable ? Pinned : null, Reusable,

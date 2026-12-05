@@ -82,14 +82,24 @@ public static class ContinuationSavePolicy
     {
         source = default;
         error = "無法唯一確認本次續打的存檔；保留全部存檔並停止。";
-        if (slots.Count != 2 || slots.Select(s => s.Index).Distinct().Count() != 2 ||
-            slots.Any(s => s.Index is < 0 or > 1) || entry < 1 || entry % 10 != 1 || entry > max - 9)
-            return false;
-        var candidates = slots.Where(s => !s.Empty && s.StartFloor >= entry && s.StartFloor <= Math.Min(max, entry + 10) &&
-            !string.IsNullOrWhiteSpace(s.Identity) && s.RowFingerprint is { Length: 64 }).ToArray();
+        var candidates = Candidates(slots, entry, max);
         if (candidates.Length != 1) return false;
         source = candidates[0];
         error = string.Empty;
         return true;
     }
+
+    public static bool BothSlotsEmpty(IReadOnlyList<SaveSlotSnapshot> slots) =>
+        slots.Count == 2 && slots.All(slot => slot.Empty && slot.StartFloor == 0) &&
+        slots.Any(slot => slot.Index == 0) && slots.Any(slot => slot.Index == 1);
+
+    public static SaveSlotSnapshot[] Candidates(IReadOnlyList<SaveSlotSnapshot> slots, int entry, int max)
+    {
+        if (slots.Count != 2 || slots.Select(s => s.Index).Distinct().Count() != 2 ||
+            slots.Any(s => s.Index is < 0 or > 1) || entry < 1 || entry % 10 != 1 || entry > max - 9)
+            return [];
+        return slots.Where(s => !s.Empty && s.StartFloor >= entry && s.StartFloor <= Math.Min(max, entry + 10) &&
+            !string.IsNullOrWhiteSpace(s.Identity) && s.RowFingerprint is { Length: 64 }).ToArray();
+    }
+
 }

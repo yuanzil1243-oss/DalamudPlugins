@@ -9,6 +9,25 @@ internal partial class FsdEngine
 {
     private FarmingScenario CreateLocalFarmingScenario(FarmingSession session) =>
         new FarmingScenario(session).WithGripTracker(_aetherpoolTracker);
+    private bool DrawStrengthSaveSource()
+    {
+        var settings = _configuration.Farming;
+        bool prepared = !settings.RelicMaterial && settings.Mode == FarmingMode.Aetherpool;
+        if (settings.DungeonId == 4 && (settings.RelicMaterial || prepared))
+        {
+            if (ImGui.Checkbox("使用準備存檔##strengthPrepared", ref prepared))
+            {
+                settings.RelicMaterial = !prepared;
+                settings.Mode = prepared ? FarmingMode.Aetherpool : FarmingMode.Hoard;
+                _configuration.Save();
+                _farmingError = null;
+            }
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("使用已有存檔採集並保留原檔；取消勾選則從 21 層新建循環，可兌換聚魔柄。");
+        }
+        return prepared;
+    }
+
     private void DrawGripExchangeSettings(bool running, FarmingMode mode)
     {
         if (mode != FarmingMode.Hoard) return;
@@ -20,9 +39,9 @@ internal partial class FsdEngine
         if (relic)
         {
             bool only = settings.RelicStrengthOnly;
-            if (ImGui.Checkbox("不兌換聚魔柄（只刷強化）##relicStrengthOnly", ref only))
+            if (ImGui.Checkbox("不兑换聚魔柄##relicStrengthOnly", ref only))
             { settings.RelicStrengthOnly = only; enabled = !only; _configuration.Save(); }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("只刷強化，不前往 NPC 兌換；仍按所選層段和次數循環。");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("勾選後跳過聚魔柄兌換，照常刷強化。");
         }
         if (!relic && ImGui.Checkbox("出本後自動製作聚魔柄##gripAuto", ref enabled))
         { settings.GripExchange ??= new(); settings.GripExchange.EnabledForHoard = enabled; _configuration.Save(); }
@@ -32,20 +51,21 @@ internal partial class FsdEngine
         {
             var options = stored?.ToOptions() ?? new GripExchangeOptions();
             int threshold = options.Threshold, count = options.BatchCount;
-            if (ImGui.InputInt("武器與防具強化門檻##gripThreshold", ref threshold))
+            ImGui.SetNextItemWidth(95);
+            if (ImGui.InputInt("兌換門檻##gripThreshold", ref threshold))
             { settings.GripExchange ??= new(); settings.GripExchange.Threshold = AetherpoolExchangePolicy.NormalizeThreshold(threshold); _configuration.Save(); }
-            if (ImGui.InputInt("每批聚魔柄數量##gripBatch", ref count))
+            ImGui.SetNextItemWidth(95);
+            if (ImGui.InputInt("兌換數量上限##gripBatch", ref count))
             { settings.GripExchange ??= new(); settings.GripExchange.BatchCount = AetherpoolExchangePolicy.NormalizeCount(count); _configuration.Save(); }
-            ImGui.TextWrapped("完成所選層段後最多兌換一批；保留再入場所需強化。強化未知時先正常跑一輪取得讀數。兌換結果不明時停止，不重複提交。");
+            ImGui.TextWrapped("武器和防具都達到門檻才兌換。每批會保留再次入場所需的強化，實際數量可能較少。");
         }
-        else if (relic) ImGui.TextWrapped("只刷強化，跳過啟動前和出本後的聚魔柄兌換。");
         if (relic && settings.DungeonId == 2)
             ImGui.TextWrapped("魔石：普通層溢出時使用；30層 Boss 戰依冷卻逐顆用完。");
         ImGui.EndDisabled();
         if (_aetherpoolTracker.TryGet(settings.DungeonId, out var state))
             ImGui.TextWrapped($"聚魔強化：武器 +{state.Weapon?.ToString() ?? "?"}／防具 +{state.Armor?.ToString() ?? "?"}（{state.Source}）");
         else ImGui.TextWrapped("聚魔強化：尚無本角色的有效讀數。");
-        if (enabled) ImGui.TextWrapped("本外自動前往兌換 NPC 沿用 vnavmesh；無導航時需靠近該 NPC。入場解鎖仍由遊戲原生判定。");
+        if (enabled) ImGui.TextWrapped("未啟用導航時，請先靠近兌換 NPC。");
     }
     private FsdControlResult StartRelicFarming(FsdStartRequest request, uint dungeon)
     {

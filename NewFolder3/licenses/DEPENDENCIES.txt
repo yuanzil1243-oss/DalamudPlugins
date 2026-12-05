@@ -1,4 +1,4 @@
-NewFolder3 0.7.55.2401 local build — dependency notices
+NewFolder3 0.7.55.2402 local build — dependency notices
 
 NewFolder3 — John Smith / Yuzi — GNU GPL v3 (root LICENSE).
 OmenTools — Copyright (c) 2025 AtmoOmen — MIT, submodule commit 6b8f1244bee6a8eca741b8c27e1cfc229ceef66c.

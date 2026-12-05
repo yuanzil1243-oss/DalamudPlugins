@@ -30,7 +30,8 @@ public sealed class Configuration : IPluginConfiguration, IFsdSettingsStore
     public void Initialize(IDalamudPluginInterface pluginInterface)
     {
         _pluginInterface = pluginInterface ?? throw new ArgumentNullException(nameof(pluginInterface));
-        TriggerCounters ??= new(Path.Combine(pluginInterface.GetPluginConfigDirectory(), "LocalExtensions", "trigger-counts.json"));
+        TriggerCounters ??= new(Path.Combine(pluginInterface.GetPluginConfigDirectory(), "LocalExtensions", "trigger-counts.json"),
+            typeof(Configuration).Assembly.GetName().Version);
     }
 
     public FsdSettings Load() => Fsd ?? throw new InvalidOperationException("Standalone FSD settings are missing.");

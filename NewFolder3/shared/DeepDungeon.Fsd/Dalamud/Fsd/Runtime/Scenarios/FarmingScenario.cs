@@ -361,8 +361,12 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
         2 => "天宮",
         _ => "PT"
     };
-    private string? ValidateOwnedSave(IReadOnlyList<SaveSlotSnapshot> slots) =>
-        OwnedSavePolicy.ValidateForDeletion(slots, session.OwnedSlot, _entryFloor, session.Source.Pinned);
+    private string? ValidateOwnedSave(IReadOnlyList<SaveSlotSnapshot> slots)
+    {
+        if (_continuationSource?.Pinned is { } checkedAfterExit && !slots.Contains(checkedAfterExit))
+            return "本次確認的存檔已變更；停止清理。";
+        return OwnedSavePolicy.ValidateForDeletion(slots, session.OwnedSlot, _entryFloor, session.Source.Pinned);
+    }
     private void RequestLeave() => _context?.RunOptions.Update(o => o.LeaveMode = LeaveMode.Immediate);
     public void Dispose()
     {

@@ -12,6 +12,11 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'DeepDungeon.Fsd.Dalamud'">
     <Compile Include="$(MSBuildThisFileDirectory)Dalamud/**/*.cs" />
   </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'NewFolder3.ContractTests'">
+    <Compile Include="$(MSBuildThisFileDirectory)../Configuration.cs" Link="Configuration.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Host/LocalConfigurationUpgrade.cs" Link="LocalConfigurationUpgrade.cs" />
+    <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath><Private>True</Private></Reference>
+  </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'NewFolder3' Or '$(MSBuildProjectName)' == 'NewFolder3.ContractTests'">
     <None Include="$(MSBuildThisFileDirectory)../DetailedMaps/**/*" Link="DetailedMaps/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

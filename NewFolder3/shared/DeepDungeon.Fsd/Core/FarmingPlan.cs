@@ -8,13 +8,21 @@ public sealed partial record FarmingPlan(
     FarmingMode Mode, SaveUse SaveUse, int StartFloor, int TargetCycles, bool Infinite,
     bool BandedEnabled, bool OpenGold, bool OpenSilver, bool OpenBronze)
 {
-    public string DisplayName => RelicMaterial ? "循環刷強化／聚魔柄" : FreeExploration ? "自由探索" : OrdinaryDescent ? "普通下底" : Mode switch
+    public string DisplayName => RelicMaterial ? "強化與兌換" : FreeExploration ? "自由探索" : OrdinaryDescent ? "普通下底" : Mode switch
     {
         FarmingMode.Hoard => "挖寶藏",
         FarmingMode.Aetherpool => "強化／陶片",
         FarmingMode.HoardDiscovery => "寶藏發現成就",
-        _ => "死靈術士"
+        _ => TitleModeName(DungeonId)
     };
+    public static string TitleModeName(uint dungeonId) => dungeonId switch
+    {
+        1 => "死靈術士",
+        2 => "孤膽英雄",
+        3 => "永恆之王",
+        _ => "光耀之人"
+    };
+
     public uint DungeonId { get; init; } = 4;
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool OrdinaryDescent { get; init; }

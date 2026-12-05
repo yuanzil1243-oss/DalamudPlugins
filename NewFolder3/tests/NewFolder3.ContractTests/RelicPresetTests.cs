@@ -31,6 +31,17 @@ internal static class RelicPresetTests
             next.RelicStrengthOnly = false;
             Require(next.ConfigureGripExchange(Plan(1, 1)).GripExchange == new GripExchangeOptions(60, 1));
         });
+        Check("pilgrims-strength-sources-both-open-silver-and-keep-copper-choice", () =>
+        {
+            var settings = new FsdSettings();
+            settings.Farming.DungeonId = 4;
+            settings.Farming.Mode = FarmingMode.Aetherpool;
+            settings.Farming.Preferences["Aetherpool:Prepared"] = new() { OpenSilver = false, OpenBronze = true, Cycles = 6 };
+            Require(settings.Farming.GetPreferences(settings) is { OpenSilver: true, OpenBronze: true, Cycles: 6 });
+            settings.Farming.RelicMaterial = true;
+            var fresh = settings.Farming.GetPreferences(settings);
+            Require(fresh.OpenSilver && !fresh.OpenBronze && fresh.Cycles == 1);
+        });
         Check("one-to-fifty-contains-five-complete-groups", () =>
         {
             var p = Plan(1, 1);

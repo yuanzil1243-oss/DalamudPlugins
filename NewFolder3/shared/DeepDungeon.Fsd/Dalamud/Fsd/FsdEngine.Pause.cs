@@ -118,13 +118,13 @@ internal partial class FsdEngine
     {
         if (_localPauseFilePresent) return ResumeLocalFloorsetPause();
         if (_checkpoint is not { } checkpoint)
-            return new(false, _checkpointIssue?.Message ?? "沒有暫停中的死靈術士任務。");
+            return new(false, _checkpointIssue?.Message ?? "沒有暫停中的下底任務。");
         if (_currentInDeepDungeon || _dutyState?.IsInDuty == true || DutyState.IsClientTransitioning)
             return new(false, "請在副本外、過圖完成後繼續。");
         if (Service.LocalPlayer is not { IsDead: false } player || Service.PlayerState.ContentId != checkpoint.Character)
             return new(false, "請使用暫停任務時的角色繼續。");
         if (checkpoint.Plan.DungeonId is 1 or 2 && player.ClassJob.RowId is not (23 or 31 or 38))
-            return new(false, "死宮／天宮死靈術士模式僅支援機工士、吟遊詩人、舞者。");
+            return new(false, "此地宮的下底模式僅支援機工士、吟遊詩人、舞者。");
         if (SettingsFingerprint() != checkpoint.SettingsFingerprint)
             return new(false, "FSD 設定與暫停時不同。請還原原本的設定後重試。");
 

@@ -11,11 +11,13 @@ internal partial class FsdEngine
         var facts = CurrentDutyResumeScenario.ReadFacts(_dutyState, IsRunActive);
         if (!ContinueExplorationPolicy.IsVisible(facts.InDeepDungeonTerritory, facts.Running)) return;
         bool ready = ContinueExplorationPolicy.TryAttach(facts, out int group, out var error);
+        FarmingPlan? plan = null;
         if (ready) ready = TryCreateContinuationPlan(facts.DungeonId, group, facts.Character, facts.Job,
-            out _, out error);
+            out plan, out error);
+        string label = plan == null ? "繼續探索" : $"繼續探索 · {plan.DisplayName}";
         ImGui.SameLine();
         ImGui.BeginDisabled(!ready);
-        if (ImGui.Button("繼續探索##fsd_continue_current"))
+        if (ImGui.Button($"{label}###fsd_continue_current"))
         {
             var result = ContinueExploration();
             _farmingError = result.Ok ? null : result.Error;
@@ -36,6 +38,16 @@ internal partial class FsdEngine
         if (!TryCreateContinuationPlan(facts.DungeonId, groupStart, facts.Character, facts.Job,
                 out var plan, out error)) return new(false, error);
         return StartModeContinuation(plan!, null);
+    }
+
+    private void DrawContinuationSourceChoice()
+    {
+        if (_ddHost?.ActiveFarming is not { ContinuationChoices.Count: > 0 } scenario ||
+            _dutyState is not { IsInDuty: false, IsTransitioning: false }) return;
+        ImGui.TextWrapped("請確認本次續打的存檔。原任務若需重開，會在完成本輪後刪除這一檔。");
+        foreach (var slot in scenario.ContinuationChoices)
+            if (ImGui.Button($"確認使用存檔 {slot.Index + 1} · {slot.Progress} · {slot.Identity}##continuation{slot.Index}"))
+                scenario.ConfirmContinuationChoice(slot);
     }
 
     private bool TrySetCurrentDutyChestTargets(bool gold, bool silver, bool bronze)

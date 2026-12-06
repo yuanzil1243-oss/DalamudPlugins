@@ -31,28 +31,32 @@ internal sealed partial class FloorExplorationController
             return false;
 
         var knowledge = _ctx.Knowledge.Floor;
-        int frailtyCount = dd->DeepDungeonId == 2 ? _pomanderManager.GetCount(ProgressionItemPolicy.FrailtySlot) : 0;
-        bool frailtyReady = dd->DeepDungeonId == 2 &&
+        bool hoh = dd->DeepDungeonId == 2;
+        int frailtyCount = hoh ? _pomanderManager.GetCount(ProgressionItemPolicy.FrailtySlot) : 0;
+        bool frailtyReady = hoh &&
             RelicFrailtyReserves.GetValue(_ctx, static _ => new()).Observe(dd->Floor, frailtyCount);
         var snapshot = new RelicOffenseItemSnapshot(dd->DeepDungeonId, dd->Floor, true,
             general.CanAttemptPomanderUse, !_ctx.Duty.PassageOpen || Service.Condition[ConditionFlag.InCombat],
             general.StrengthUsable, general.HasStrengthStatus,
-            dd->DeepDungeonId == 2 && FloorItemExecutor.CanUsePomanderOnFloor(ProgressionItemPolicy.FrailtySlot, dd) &&
+            hoh && FloorItemExecutor.CanUsePomanderOnFloor(ProgressionItemPolicy.FrailtySlot, dd) &&
                 IsPomanderAvailableForFloorUse(ProgressionItemPolicy.FrailtySlot),
-            _pomanderManager.IsActive(ProgressionItemPolicy.FrailtySlot) ||
-                knowledge?.WasPomanderUseConfirmed(ProgressionItemPolicy.FrailtySlot) == true,
+            hoh && HohPomanderActiveOrConfirmed(ProgressionItemPolicy.FrailtySlot),
             general.HasteUsable, general.HasHasteStatus,
             dd->DeepDungeonId == 4 && DeepDungeonFloorItemUsePolicy.CanUseStones(4, dd->DeepDungeonBanId) &&
                 GetStoneCountAvailableForFloorUse(RelicOffenseItemPolicy.JuniperStoneId) > 0,
             HasLocalPlayerStatus(RelicOffenseItemPolicy.JuniperStatusId) ||
                 knowledge?.WasStoneUseConfirmed(RelicOffenseItemPolicy.JuniperStoneId) == true,
             frailtyCount, frailtyReady, dd->DeepDungeonId == 4 ?
-                _pomanderManager.GetStoneCount(RelicOffenseItemPolicy.JuniperStoneId) : 0);
+                _pomanderManager.GetStoneCount(RelicOffenseItemPolicy.JuniperStoneId) : 0,
+            PetrificationUsable: hoh && FloorItemExecutor.CanUsePomanderOnFloor(RelicOffenseItemPolicy.HohPetrificationSlot, dd) &&
+                IsPomanderAvailableForFloorUse(RelicOffenseItemPolicy.HohPetrificationSlot),
+            PetrificationActiveOrUsed: hoh && HohPomanderActiveOrConfirmed(RelicOffenseItemPolicy.HohPetrificationSlot));
         var decision = RelicOffenseItemPolicy.Decide(_ctx.FarmingPlan, snapshot);
         uint? slot = decision switch
         {
             RelicOffenseItem.Strength => FloorInitPlanner.StrengthPomanderSlotIndex,
             RelicOffenseItem.Frailty => ProgressionItemPolicy.FrailtySlot,
+            RelicOffenseItem.Petrification => RelicOffenseItemPolicy.HohPetrificationSlot,
             RelicOffenseItem.Haste => FloorInitPlanner.HastePomanderSlotIndex,
             _ => null
         };
@@ -62,4 +66,7 @@ internal sealed partial class FloorExplorationController
             TryDispatchFloorStone(RelicOffenseItemPolicy.JuniperStoneId, dd,
                 "relic offense: Juniper", FloorItemUsePurpose.Automatic);
     }
+
+    private bool HohPomanderActiveOrConfirmed(uint slot) => _pomanderManager.IsActive(slot) ||
+        _ctx.Knowledge.Floor?.WasPomanderUseConfirmed(slot) == true;
 }

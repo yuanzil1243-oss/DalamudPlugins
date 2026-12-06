@@ -1,12 +1,13 @@
 namespace DeepDungeon.Fsd.Core;
 
-public enum RelicOffenseItem { None, Strength, Frailty, Haste, Juniper }
+public enum RelicOffenseItem { None, Strength, Frailty, Haste, Juniper, Petrification }
 
 public readonly record struct RelicOffenseItemSnapshot(
     uint Dungeon, int Floor, bool NormalFloor, bool CanAttempt, bool NeedsCombat,
     bool StrengthUsable, bool StrengthActive, bool FrailtyUsable, bool FrailtyActiveOrUsed,
     bool HasteUsable, bool HasteActive, bool JuniperUsable, bool JuniperActiveOrUsed,
-    int FrailtyCount = 0, bool FrailtyReady = false, int JuniperCount = 0);
+    int FrailtyCount = 0, bool FrailtyReady = false, int JuniperCount = 0,
+    bool PetrificationUsable = false, bool PetrificationActiveOrUsed = false);
 
 /// <summary>Second Frailty is spent on the next ordinary floor; one stays for the boss.</summary>
 public sealed class HohRelicFrailtyReserve
@@ -33,6 +34,7 @@ public sealed class HohRelicFrailtyReserve
 /// <summary>Relic-only output spending, preserving one Frailty/Juniper for the boss.</summary>
 public static class RelicOffenseItemPolicy
 {
+    public const uint HohPetrificationSlot = 15;
     public const byte JuniperStoneId = 3;
     public const uint JuniperStatusId = 4584;
 
@@ -50,8 +52,13 @@ public static class RelicOffenseItemPolicy
                 s.FrailtyUsable && !s.FrailtyActiveOrUsed ? RelicOffenseItem.Frailty : RelicOffenseItem.None;
         if (s.StrengthUsable && !s.StrengthActive) return RelicOffenseItem.Strength;
         if (s.Dungeon == 4 && s.HasteUsable && !s.HasteActive) return RelicOffenseItem.Haste;
-        if (s.Dungeon == 2 && s.FrailtyCount >= 2 && s.FrailtyReady &&
-            s.FrailtyUsable && !s.FrailtyActiveOrUsed) return RelicOffenseItem.Frailty;
+        if (s.Dungeon == 2 && !s.FrailtyActiveOrUsed && !s.PetrificationActiveOrUsed)
+        {
+            if (s.FrailtyCount >= 2 && s.FrailtyReady && s.FrailtyUsable)
+                return RelicOffenseItem.Frailty;
+            if (s.NeedsCombat && s.PetrificationUsable)
+                return RelicOffenseItem.Petrification;
+        }
         if (s.Dungeon == 4 && s.NeedsCombat && s.JuniperCount >= 2 &&
             s.JuniperUsable && !s.JuniperActiveOrUsed) return RelicOffenseItem.Juniper;
         return RelicOffenseItem.None;

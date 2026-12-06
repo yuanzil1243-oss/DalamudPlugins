@@ -1,15 +1,15 @@
 {
   "Author": "John Smith / Yuzi",
   "Name": "NewFolder3",
-  "Punchline": "统一模式入口、修复续打循环衔接、继承设置与触发次数",
+  "Punchline": "天宫刷强化加入石化提速",
   "InternalName": "NewFolder3",
   "IconUrl": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/NewFolder3/icon.png",
-  "AssemblyVersion": "0.7.55.2402",
+  "AssemblyVersion": "0.7.55.2403",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
   "RepoUrl": "https://github.com/yuanzil1243-oss/DalamudPlugins",
-  "Description": "基于原作者 0.7.55.24 的修改版 0.7.55.2402。探索与下底统一入口，按地宫选择自由探索、普通下底或称号预设。妖宫合并强化与兑换，固定开启银箱。本内按所选预设续打，完成后按循环设置接续。更新时保留旧设置，按有效备份恢复触发次数。随包附妖宫 21–30、31–40 详细地图。"
+  "Description": "基于原作者 0.7.55.24 的修改版 0.7.55.2403。天宫刷强化加入普通层石化，石化与弱化同层互斥，弱化仍留一个给 Boss。保留统一探索入口、本内续打循环、配置与触发次数继承，附妖宫 21–30、31–40 详细地图。"
 }

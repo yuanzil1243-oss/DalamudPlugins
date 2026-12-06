@@ -60,6 +60,39 @@ internal static class RelicOffenseItemTests
                     dungeon == 4 ? RelicOffenseItem.Juniper : RelicOffenseItem.None));
             });
         }
+        Check("hoh-petrification-spends-on-ordinary-floor-without-using-boss-reserve", () =>
+        {
+            var plan = HohPlan();
+            var snapshot = Frailty(21, 1) with { PetrificationUsable = true };
+            for (int floor = 21; floor <= 29; floor++)
+                Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { Floor = floor }) == RelicOffenseItem.Petrification);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { Floor = 30, NormalFloor = false }) == RelicOffenseItem.Frailty);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { Floor = 30, NormalFloor = false, FrailtyCount = 0 }) == RelicOffenseItem.None);
+        });
+        Check("hoh-frailty-and-petrification-exclude-each-other-and-frailty-keeps-priority", () =>
+        {
+            var plan = HohPlan();
+            var snapshot = Frailty(23, 2) with { FrailtyReady = true, PetrificationUsable = true };
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot) == RelicOffenseItem.Frailty);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { FrailtyActiveOrUsed = true }) == RelicOffenseItem.None);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { PetrificationActiveOrUsed = true }) == RelicOffenseItem.None);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { FrailtyUsable = false }) == RelicOffenseItem.Petrification);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { FrailtyReady = false }) == RelicOffenseItem.Petrification);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { Floor = 24 }) == RelicOffenseItem.Frailty);
+        });
+        Check("hoh-petrification-requires-combat-need-usable-item-and-relic-plan", () =>
+        {
+            var plan = HohPlan();
+            var snapshot = Frailty(22, 0) with { PetrificationUsable = true };
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { NeedsCombat = false }) == RelicOffenseItem.None);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { PetrificationUsable = false }) == RelicOffenseItem.None);
+            Require(RelicOffenseItemPolicy.Decide(plan, snapshot with { CanAttempt = false }) == RelicOffenseItem.None);
+            Require(RelicOffenseItemPolicy.Decide(plan with { RelicMaterial = false }, snapshot) == RelicOffenseItem.None);
+            Require(!DeepDungeonFloorItemUsePolicy.CanUsePomander(1, RelicOffenseItemPolicy.HohPetrificationSlot));
+            Require(RelicFarmingPolicy.TryCreate(4, SaveUse.Create, 21, 1, false,
+                new(true, true, true, true), out var pt, out _));
+            Require(RelicOffenseItemPolicy.Decide(pt, snapshot with { Dungeon = 4 }) == RelicOffenseItem.None);
+        });
         Check("hoh-only-one-frailty-held-for-boss", () =>
         {
             var plan = HohPlan();

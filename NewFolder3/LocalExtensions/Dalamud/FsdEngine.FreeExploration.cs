@@ -82,7 +82,7 @@ internal partial class FsdEngine
                 preferences.EndFloor, cycles, infinite, new(preferences.BandedEnabled == true,
                     preferences.OpenGold, preferences.OpenSilver, preferences.OpenBronze),
                 preferences.AggressiveChestInteraction, false, out var plan, out var error,
-                preferences.BlindSearchRangeEnabled, preferences.BlindSearchStartFloor, preferences.BlindSearchEndFloor))
+                preferences.BlindSearchRangeEnabled, preferences.BlindSearchStartFloor, preferences.BlindSearchEndFloor, preferences.NoBlindSearch))
             return new(false, error);
         plan = TaskContinuationPolicy.WithRetention(plan!, preferences.KeepSave);
         var session = new FarmingSession(plan);

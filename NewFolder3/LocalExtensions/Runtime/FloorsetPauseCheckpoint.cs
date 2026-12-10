@@ -46,7 +46,7 @@ public static class FloorsetPausePolicy
                 FreeExplorationPolicy.TryCreate(plan.DungeonId, plan.StartFloor, plan.EndFloor ?? 0,
                     plan.TargetCycles, plan.Infinite, new(plan.BandedEnabled, plan.OpenGold, plan.OpenSilver, plan.OpenBronze),
                     plan.FreeAggressiveChestInteraction, plan.ExternalSave && !plan.ManagedContinuation, out _, out _,
-                    plan.FreeBlindRangeEnabled, plan.FreeBlindStartFloor, plan.FreeBlindEndFloor);
+                    plan.FreeBlindRangeEnabled, plan.FreeBlindStartFloor, plan.FreeBlindEndFloor, plan.FreeRangeNoBlindSearch);
         if (!(plan.ManagedContinuation && plan.Mode == FarmingMode.DeepProgression && !plan.BandedEnabled) &&
             !FarmingTargetPolicy.IsValid(plan.Mode, new(plan.BandedEnabled, plan.OpenGold, plan.OpenSilver, plan.OpenBronze)))
             return false;

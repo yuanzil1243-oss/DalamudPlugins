@@ -20,7 +20,8 @@ public static class FreeExplorationPolicy
 
     public static bool TryCreate(uint dungeon, int start, int end, int cycles, bool infinite,
         FarmingTargets targets, bool aggressive, bool external, out FarmingPlan? plan, out string error,
-        bool blindSearchRangeEnabled = false, int blindSearchStartFloor = 1, int blindSearchEndFloor = 0)
+        bool blindSearchRangeEnabled = false, int blindSearchStartFloor = 1, int blindSearchEndFloor = 0,
+        bool noBlindSearch = false)
     {
         plan = null;
         int max = dungeon == 1 ? 200 : 100;
@@ -41,6 +42,7 @@ public static class FreeExplorationPolicy
             DungeonId = dungeon, FreeExploration = true, EndFloor = end,
             FreeAggressiveChestInteraction = aggressive, ExternalSave = external,
             FreeBlindRangeEnabled = blindSearchRangeEnabled,
+            FreeRangeNoBlindSearch = blindSearchRangeEnabled && noBlindSearch,
             FreeBlindStartFloor = blindSearchRangeEnabled ? blindSearchStartFloor : 0,
             FreeBlindEndFloor = blindSearchRangeEnabled ? blindSearchEndFloor : 0
         };

@@ -1,15 +1,15 @@
 {
   "Author": "John Smith / Yuzi",
   "Name": "NewFolder3",
-  "Punchline": "天宫刷强化加入石化提速",
+  "Punchline": "基于 .25，支持顺手拾取已现身藏宝箱",
   "InternalName": "NewFolder3",
   "IconUrl": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/NewFolder3/icon.png",
-  "AssemblyVersion": "0.7.55.2403",
+  "AssemblyVersion": "0.7.55.2501",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
   "RepoUrl": "https://github.com/yuanzil1243-oss/DalamudPlugins",
-  "Description": "基于原作者 0.7.55.24 的修改版 0.7.55.2403。天宫刷强化加入普通层石化，石化与弱化同层互斥，弱化仍留一个给 Boss。保留统一探索入口、本内续打循环、配置与触发次数继承，附妖宫 21–30、31–40 详细地图。"
+  "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2501。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫详细地图。"
 }

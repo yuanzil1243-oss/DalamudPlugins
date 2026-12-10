@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "upstreamVersion": "0.7.55.24",
-  "upstreamCommit": "0429b01333436627421b8b45edb9a19671d08b3c",
-  "localRevision": 3,
+  "upstreamVersion": "0.7.55.25",
+  "upstreamCommit": "0784c86668e547380baac8d37adc547369dab3ac",
+  "localRevision": 1,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2403",
+  "localVersion": "0.7.55.2501",
   "features": [
     "all-verified-deep-dungeon-knockback-and-draw-in-protection",
     "standalone-deep-dungeon-speed-and-anti-kick",
@@ -45,6 +45,7 @@
     "highest-start-descent",
     "free-exploration",
     "signed-offline-maps",
+    "collect-revealed-hoard-with-active-search-disabled",
     "legacy-config-upgrade",
     "data-preserving-version-switch",
     "anti-kick-position-update",
@@ -64,7 +65,9 @@
     "character-scoped-aetherpool-grip-loop",
     "item-owned-bounded-boss-approach-preparation",
     "manual-input-yields-ordinary-navigation",
-    "signed-detailed-maps-2026-12-04.1"
+    "signed-detailed-maps-2026-12-04.1",
+    "incidental-revealed-hoard-without-search",
+    "free-range-intuition-without-blind-probes"
   ],
   "mapScenarios": [
     "pt-21-30",

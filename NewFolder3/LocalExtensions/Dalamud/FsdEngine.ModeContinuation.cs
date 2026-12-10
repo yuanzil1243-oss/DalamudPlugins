@@ -33,7 +33,7 @@ internal partial class FsdEngine
             int restart = TaskContinuationPolicy.HighestStartAtOrBelow(dungeon, free.EndFloor);
             if (!FreeExplorationPolicy.TryCreate(dungeon, restart, free.EndFloor, cycles, infinite,
                 targets, free.AggressiveChestInteraction, false, out plan, out error,
-                free.BlindSearchRangeEnabled, free.BlindSearchStartFloor, free.BlindSearchEndFloor)) return false;
+                free.BlindSearchRangeEnabled, free.BlindSearchStartFloor, free.BlindSearchEndFloor, free.NoBlindSearch)) return false;
         }
         else
         {

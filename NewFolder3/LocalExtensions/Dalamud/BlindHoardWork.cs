@@ -10,6 +10,7 @@ namespace DeepDungeon.Fsd.Dalamud.Coord;
 internal readonly partial record struct ObjectiveSite
 {
     internal BlindHoardProbeGroup? BlindProbe { get; init; }
+    internal bool IncidentalHoard { get; init; }
 }
 
 internal static class BlindHoardWork

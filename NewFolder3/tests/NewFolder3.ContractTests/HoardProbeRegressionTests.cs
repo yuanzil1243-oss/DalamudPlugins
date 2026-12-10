@@ -207,7 +207,7 @@ internal static class HoardProbeRegressionTests
     {
         var now = DateTime.UnixEpoch.AddSeconds(seconds);
         var facts = new FloorFacts(floor, room, default, position, default, false, false, false,
-            new FloorObjectEvidenceSnapshot(available, 1, sequence, now, observed ?? position, 0, [], [], [], []));
+            new FloorObjectEvidenceSnapshot(available, 1, sequence, now, observed ?? position, 0, [], [], [], [], []));
         return op.Tick(facts, null!, now, OpAuthority.None);
     }
     private static void Require(bool condition)

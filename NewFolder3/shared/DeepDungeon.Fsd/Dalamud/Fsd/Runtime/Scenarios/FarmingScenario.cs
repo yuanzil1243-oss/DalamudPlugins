@@ -18,6 +18,7 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
     private GenericDeleteSaveFlow? _delete;
     private bool _creatingSave, _entered, _restDone, _complete, _recoverFailure, _aborted;
     private int _entryFloor;
+    private FarmingSessionDecision? _exitDecision;
     internal bool CanRequestPause => _entered && !_complete &&
         session.Plan is { Mode: FarmingMode.DeepProgression, HoldAfterClear: false, StopAfterFloor: null } &&
         _context is { Duty.IsInDuty: true, DutyFailureObserved: false, AttemptAborted: false };
@@ -91,11 +92,8 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
             if (ctx.DutyFailureObserved)
             {
                 if (ctx.TryHoldFailedAttempt("攻略失敗")) return;
-                if (session.Plan.Mode == FarmingMode.DeepProgression || session.Plan.RelicMaterial)
-                {
-                    _recoverFailure = true;
-                    RequestLeave();
-                }
+                _recoverFailure = session.Plan.Mode == FarmingMode.DeepProgression || session.Plan.RelicMaterial;
+                RequestLeave();
                 return;
             }
             if (session.Plan.ReusesSave && (ctx.Duty.IsBossFloor || ctx.Duty.Floor >= 30 || ctx.HarvestComplete))
@@ -139,7 +137,7 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
             Service.Log.Info($"[Farming] Progression stop boundary reached: cleared={_entryFloor + 9}, next={_entryFloor + 10}, ownedSlot={session.OwnedSlot}");
             return;
         }
-        var decision = FarmingSessionPolicy.Decide(session.Plan, result);
+        var decision = _exitDecision ??= FarmingSessionPolicy.Decide(session.Plan, result);
         if (!TryBindContinuationAfterExit(ctx, decision)) return;
         if (!TryReconcileFailedSave(ctx, result, ref decision)) return;
         if (TryPauseBeforeCleanup(ctx, result, decision)) return;
@@ -156,12 +154,19 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
                 return;
             }
         }
-        if (session.Plan.ReusesSave)
+        if (session.Plan.ReusesSave && (!result.DutyFailed || decision.RecoverFailure))
         {
             _verification ??= new(_dungeon, session.Source.ExpectedFloor ?? 0, prepared: session.Source, verifyOnly: true);
             if (!_verification.IsPrepared) _verification.Prepare(ctx);
-            if (_verification.Update().Outcome == EntryOutcome.Pending) return;
-            if (ctx.StatusIsError) { _complete = true; return; }
+            var verification = _verification.Update();
+            if (verification.Outcome == EntryOutcome.Pending) return;
+            if (verification.Outcome != EntryOutcome.SourceVerified)
+            {
+                ctx.StatusLine = verification.Reason;
+                ctx.StatusIsError = true;
+                _complete = true;
+                return;
+            }
         }
         if (decision.DeleteOwnedSave && !_localDeleteDone)
         {

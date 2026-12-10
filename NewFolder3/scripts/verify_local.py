@@ -2,7 +2,7 @@
 import hashlib, json, subprocess
 from pathlib import Path
 from local_version import ROOT, check
-from local_overlay import HOOKS
+from local_overlay import HOOKS, upstream_changes
 from map_bundle import verify
 
 PAYLOAD = {'NewFolder3.dll','NewFolder3.json','DeepDungeon.Fsd.Core.dll','DeepDungeon.Fsd.Runtime.dll',
@@ -11,7 +11,7 @@ PAYLOAD = {'NewFolder3.dll','NewFolder3.json','DeepDungeon.Fsd.Core.dll','DeepDu
 
 def audit():
     meta=check();base=meta['upstreamCommit']
-    names=subprocess.check_output(['git','-C',str(ROOT),'diff',base,'--name-only','--ignore-submodules=all']).decode().splitlines()
+    names=sorted(upstream_changes(ROOT,base))
     if set(names)-HOOKS:raise ValueError('Undeclared upstream modifications: '+str(set(names)-HOOKS))
     feed='NewFolder3-release.json'
     original=subprocess.check_output(['git','-C',str(ROOT),'show',base+':'+feed])

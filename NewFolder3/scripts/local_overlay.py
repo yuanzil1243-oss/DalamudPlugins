@@ -30,6 +30,8 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/FsdEngine.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/GameState/DetailedMapCatalogManager.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSite.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/CollectHoardOp.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/CoordPipeline.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSiteDriver.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/NavigationSurface.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteWorkOp.cs',
@@ -39,6 +41,8 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorSurveyController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorExplorationController.Magicite.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/RunHost.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/RunKnowledge.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorHoardProjection.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Scenarios/FarmingScenario.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/DungeonEntryController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/DungeonExitController.cs',
@@ -50,6 +54,7 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/FsdApplication.cs',
  'shared/DeepDungeon.Fsd/Runtime/FarmingSession.cs','shared/DeepDungeon.Fsd/Runtime/FarmingSettings.cs',
  'shared/DeepDungeon.Fsd/Runtime/FsdControlContracts.cs','shared/DeepDungeon.Fsd/Runtime/FsdRotationSettings.cs',
+ 'shared/DeepDungeon.Fsd/Runtime/RunOptions.cs','tests/NewFolder3.ContractTests/NewFolder3.ContractTests.csproj',
  'shared/DeepDungeon.Fsd/Runtime/RunOptions.cs','tests/NewFolder3.ContractTests/Program.cs',
 }
 
@@ -106,9 +111,19 @@ def additions(root):
     files.append(root/'tests/Test-VersionSwitch.ps1')
     return sorted(set(files))
 
+def upstream_changes(root, base):
+    tracked=set(git(root,'ls-tree','-r','--name-only','-z',base).decode().split('\0'))
+    changed=set(git(root,'diff',base,'--name-only','--ignore-submodules=all','-z').decode().split('\0')) - {''}
+    extension_paths={path.relative_to(root).as_posix() for path in additions(root)}
+    unlisted_additions=(changed - tracked) - extension_paths
+    if unlisted_additions:
+        raise ValueError('Undeclared added files: '+str(sorted(unlisted_additions)))
+    return changed & tracked
+
+
 def export(output):
     meta=check();base=meta['upstreamCommit']
-    changed=set(git(ROOT,'diff',base,'--name-only','--ignore-submodules=all').decode().splitlines())
+    changed=upstream_changes(ROOT,base)
     if changed-HOOKS: raise ValueError('Out-of-scope upstream edits: '+str(sorted(changed-HOOKS)))
     if output.exists(): raise ValueError('Output already exists: '+str(output))
     output.mkdir(parents=True)
@@ -185,7 +200,7 @@ def apply(overlay,upstream,output,revision,ref):
     plugin['Name']='NewFolder3'
     plugin['Punchline']=re.sub(r'基于官方 \.\d+',f'基于官方 .{official.split(".")[-1]}',plugin.get('Punchline',''))
     plugin['Description']=re.sub(r'^基于原作者 [\d.]+ 的[^。]+。',
-        f'基于原作者 {official} 的本地修改版 {version}。',plugin.get('Description',''))
+        f'基于原作者 {official} 的修改版 {version}。',plugin.get('Description',''))
     path.write_text(json.dumps(plugin,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n')
     path=output/'LocalExtensions/extension-manifest.json';meta=json.loads(path.read_text(encoding='utf-8'))
     meta.update(upstreamVersion=official,upstreamCommit=commit,localRevision=revision,localVersion=version)

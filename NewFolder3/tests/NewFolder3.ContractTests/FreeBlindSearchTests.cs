@@ -1,7 +1,10 @@
 using System.Text.Json;
 using DeepDungeon.Fsd.Core;
 using DeepDungeon.Fsd.Runtime;
+using DeepDungeon.Fsd.Dalamud;
+using DeepDungeon.Fsd.Dalamud.Coord;
 using DeepDungeon.Fsd.Dalamud.Runtime;
+using DeepDungeon.Fsd.Dalamud.Runtime.Floor;
 
 namespace NewFolder3;
 
@@ -11,6 +14,37 @@ internal static class FreeBlindSearchTests
     {
         int count = 0;
         void Check(string name, Action test) { test(); count++; Console.WriteLine("  ok  free-blind-" + name); }
+        Check("revealed-coffer-remains-collectible-with-search-and-other-chests-off", () =>
+        {
+            var options = new RunOptions { OpenGold = false, OpenSilver = false, OpenBronze = false };
+            var plan = Plan(1, false, 0, 0);
+            var coffer = new FloorObjectEvidence(1, 4, 4, 0x1EA1F7, new(8, 0, 4), true, "Treasure", 8);
+            foreach (uint dungeon in new uint[] { 1, 2, 4 })
+            foreach (bool search in new[] { false, true })
+            {
+                options.BandedEnabled = search;
+                var policy = FloorWorkPolicyBuilder.Build(plan, options, 56);
+                var floor = new FloorKnowledge(1, dungeon, 56, 0, 0);
+                HoardFact Read() => FloorHoardProjection.ReadFact(floor, policy.SearchHoard, default,
+                    policy.CanCollectRevealedHoard(floor.DungeonId, floor.HoardAcquired));
+                Require(policy.SearchHoard == search);
+                Require(FsdChestInteraction.IsAllowedChest(null, options));
+                Require(!FsdChestInteraction.IsAllowedChest(FloorChestKind.Silver, options));
+                Require(Read() != HoardFact.Revealed);
+                floor.ObserveHoardRevealed(); // A chat message by itself is not enough when search is off.
+                floor.ObserveBanded(coffer with { IsTargetable = false }, 0);
+                Require((Read() == HoardFact.Revealed) == search);
+                floor.ObserveBanded(coffer, 0);
+                Require(Read() == HoardFact.Revealed);
+                floor.ObserveHoardCount(1);
+                Require(Read() != HoardFact.Revealed);
+                Require(!policy.CanCollectRevealedHoard(3, false));
+            }
+            options.DiscoveryOnly = true;
+            var discovery = FloorWorkPolicyBuilder.Build(null, options, 56);
+            Require(discovery.SearchHoard && !discovery.CanCollectRevealedHoard(1, false));
+            Require(!FsdChestInteraction.IsAllowedChest(null, options));
+        });
         foreach (uint dungeon in new uint[] { 1, 2, 4 })
         {
             int max = dungeon == 1 ? 200 : 100;
@@ -87,6 +121,26 @@ internal static class FreeBlindSearchTests
                     out _, out _, true, start, end));
             Require(!FreeExplorationPolicy.TryCreate(999, 1, 100, 1, false, new(true, true, true, true), false, false,
                 out _, out _, true, 1, 50));
+        });
+        Check("intuition-only-range-keeps-overflow-outside", () =>
+        {
+            var oldPlan = Plan(1, true, 55, 57);
+            Require(!oldPlan.FreeRangeNoBlindSearch && FreeBlindSearchPolicy.AllowsBlind(oldPlan, 56));
+            var plan = oldPlan with { FreeRangeNoBlindSearch = true };
+            const uint intuition = FloorInitPlanner.IntuitionPomanderSlotIndex;
+            foreach (int floor in new[] { 54, 55, 56, 57, 58 })
+            {
+                bool inside = floor is >= 55 and <= 57;
+                Require(!FreeBlindSearchPolicy.AllowsBlind(plan, floor));
+                Require(FreeBlindSearchPolicy.AllowsHoardTool(plan, floor, intuition, false) == inside);
+                Require(FreeBlindSearchPolicy.AllowsHoardTool(plan, floor, intuition, true));
+                Require(FloorWorkPolicyBuilder.Build(plan, new RunOptions { BandedEnabled = true }, floor).SearchHoard);
+            }
+            Require(JsonSerializer.Deserialize<FarmingPlan>(JsonSerializer.Serialize(plan))!.FreeRangeNoBlindSearch);
+            var prefs = JsonSerializer.Deserialize<FreeExplorationPreferences>("{}")!;
+            Require(!prefs.NoBlindSearch);
+            prefs.NoBlindSearch = true;
+            Require(JsonSerializer.Deserialize<FreeExplorationPreferences>(JsonSerializer.Serialize(prefs))!.NoBlindSearch);
         });
         Check("single-floor-range-and-default-end", () =>
         {

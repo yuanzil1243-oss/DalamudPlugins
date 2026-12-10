@@ -15,7 +15,7 @@ internal sealed partial class FloorExplorationController
             Kind != FloorRuntimeKind.Normal || !SnapshotRunOptions().BandedEnabled || !CanAttemptPomanderUse()) return false;
         var floor = _ctx.Knowledge.Floor;
         if (floor == null || floor.HoardAcquired || floor.ChatSaysHoard || floor.ChatSaysNoHoard || floor.InheritedNoHoardInferred ||
-            floor.ExactHoardPosition.HasValue || floor.ObservedBandedPositions.Count > 0 ||
+            floor.ExactHoardPosition.HasValue || floor.HoardRevealed ||
             floor.HasCurrentFloorIntuitionUse || _nativeIntuitionActive ||
             !FloorsetHoardDistributionPolicy.AllowsHoardPomander(DeepDungeonFloorsetTracker.GetCurrentOpportunity(Floor)))
             return false;

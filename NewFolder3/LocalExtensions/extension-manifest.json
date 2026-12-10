@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "upstreamVersion": "0.7.55.25",
   "upstreamCommit": "0784c86668e547380baac8d37adc547369dab3ac",
-  "localRevision": 1,
+  "localRevision": 2,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2501",
+  "localVersion": "0.7.55.2502",
   "features": [
     "all-verified-deep-dungeon-knockback-and-draw-in-protection",
     "standalone-deep-dungeon-speed-and-anti-kick",
@@ -65,7 +65,7 @@
     "character-scoped-aetherpool-grip-loop",
     "item-owned-bounded-boss-approach-preparation",
     "manual-input-yields-ordinary-navigation",
-    "signed-detailed-maps-2026-12-04.1",
+    "signed-detailed-maps-2026-12-09.1",
     "incidental-revealed-hoard-without-search",
     "free-range-intuition-without-blind-probes"
   ],

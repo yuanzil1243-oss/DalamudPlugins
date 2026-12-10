@@ -1,7 +1,6 @@
 # 防击退模块来源与集成说明
 
 2026-11-26，从本项目独立实验 AntiDisplacementV2 0.2.0.0 接入，许可证 GPL-3.0-only，见发行根目录 LICENSE。
-原实验路径：C:/Users/24496/Documents/ChatGPT/FF14/NewFolder3-Experiments-20261126/AntiDisplacementV2。
 Policy.cs 与 NativeContract.cs 保留原样；NativeMotion.cs 仅将卸载改为 finally 确保释放宿主 Hook。
 本插件另外实现原生身份／区域／楼层匹配的全地宫调用限制、配置、说明页开关和生命周期接入；不加载或依赖独立实验插件。
 

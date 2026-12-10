@@ -1,6 +1,6 @@
 # Yuzi · Dalamud 插件库
 
-当前发布 **NewFolder3 0.7.55.2501**，基于官方 .25，附对应源码、扩展壳与校验文件。
+当前发布 **NewFolder3 0.7.55.2502**，基于官方 .25，附对应源码、扩展壳与校验文件。
 
 卫月第三方库链保持：
 
@@ -8,11 +8,11 @@
 https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmaster.json
 ```
 
-本版加入顺手拾取已现身埋藏宝箱，以及自由探索指定层段不盲踩。保留失败重试、保档、配置及触发计数。
+妖宫 21–30 层、31–40 层详细底图均更新至 `2026-12-09.1`，随包包含原签名和挖宝收益数据。
 
-- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2501.md)
-- [安装包](dist/NewFolder3/0.7.55.2501/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2501/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2501/NewFolder3-overlay.zip)
-- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2501/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
+- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2502.md)
+- [安装包](dist/NewFolder3/0.7.55.2502/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2502/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2502/NewFolder3-overlay.zip)
+- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2502/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
 
 作者 John Smith / Yuzi；[原作者仓库](https://github.com/transparent-duck/NewFolder3)。U宫实验身份不进入本库链。
 

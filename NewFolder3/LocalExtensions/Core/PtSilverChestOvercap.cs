@@ -29,10 +29,10 @@ public sealed class PtSilverChestOvercap
             ObserveSpace(chestId);
             return PtSilverChestRelief.Ready;
         }
-        if (_deadlines.TryGetValue(chestId, out var deadline) && now >= deadline ||
-            stock >= 3 && !itemPending && !eligibleItem)
+        if (atChest && _deadlines.TryGetValue(chestId, out var deadline) && now >= deadline)
             return PtSilverChestRelief.Skip;
         if (atChest) _deadlines.TryAdd(chestId, now + ReliefWindowMilliseconds);
-        return stock < 0 || itemPending ? PtSilverChestRelief.Waiting : PtSilverChestRelief.Use;
+        if (stock < 0 || itemPending || !eligibleItem) return PtSilverChestRelief.Waiting;
+        return PtSilverChestRelief.Use;
     }
 }

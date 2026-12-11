@@ -15,7 +15,7 @@ internal static class RelicOffenseItemTests
             Require(attempts.Evaluate(41, 200, 3, true, false, false) == PtSilverChestRelief.Waiting);
             Require(attempts.Evaluate(41, 400, 3, true, false, true) == PtSilverChestRelief.Waiting);
             Require(attempts.Evaluate(41, 500, 2, false, false, true) == PtSilverChestRelief.Ready);
-            Require(attempts.Evaluate(42, 550, 3, false, false, false) == PtSilverChestRelief.Skip);
+            Require(attempts.Evaluate(42, 550, 3, false, false, false) == PtSilverChestRelief.Waiting);
             Require(!attempts.IsAbandoned(41));
         });
         Check("pt-silver-overflow-budget-survives-route-rebuild-and-abandonment-survives-stock-change", () =>
@@ -26,7 +26,8 @@ internal static class RelicOffenseItemTests
             Require(attempts.Evaluate(41, 0, 3, false, true, false) == PtSilverChestRelief.Use);
             Require(attempts.Evaluate(41, arrival, 3, false, true, true) == PtSilverChestRelief.Use);
             Require(attempts.Evaluate(41, deadline - 1, 3, true, false, true) == PtSilverChestRelief.Waiting);
-            Require(attempts.Evaluate(41, deadline, 3, true, false, false) == PtSilverChestRelief.Skip);
+            Require(attempts.Evaluate(41, deadline, 3, true, false, false) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, deadline, 3, true, false, true) == PtSilverChestRelief.Skip);
             Require(attempts.Abandon(41));
             attempts.ObserveSpace(41);
             Require(attempts.IsAbandoned(41));
@@ -34,14 +35,20 @@ internal static class RelicOffenseItemTests
             Require(attempts.Evaluate(42, deadline + 100, 3, false, true, true) == PtSilverChestRelief.Use);
             Require(new PtSilverChestOvercap().Evaluate(41, deadline + 100, 3, false, true, true) == PtSilverChestRelief.Use);
         });
-        Check("pt-silver-overflow-without-usable-incense-skips-and-unknown-stock-holds", () =>
+        Check("pt-silver-overflow-without-usable-incense-waits-at-chest-then-abandons", () =>
         {
             var attempts = new PtSilverChestOvercap();
-            Require(attempts.Evaluate(41, 0, 3, false, false, true) == PtSilverChestRelief.Skip);
-            Require(attempts.Evaluate(42, 0, -1, false, true, true) == PtSilverChestRelief.Waiting);
+            const long arrival = 5000;
+            const long deadline = arrival + PtSilverChestOvercap.ReliefWindowMilliseconds;
+            Require(attempts.Evaluate(41, 0, 3, false, false, false) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, arrival, 3, false, false, true) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, deadline - 1, 3, false, false, false) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, deadline, 3, false, false, true) == PtSilverChestRelief.Skip);
             Require(attempts.Abandon(41));
             Require(!attempts.Abandon(41));
-            Require(attempts.Evaluate(41, 3000, 3, false, true, true) == PtSilverChestRelief.Skip);
+            Require(attempts.Evaluate(41, deadline + 1, 3, false, true, true) == PtSilverChestRelief.Skip);
+            Require(!attempts.IsAbandoned(42));
+            Require(attempts.Evaluate(42, deadline + 1, -1, false, true, true) == PtSilverChestRelief.Waiting);
         });
         foreach (uint dungeon in new uint[] { 1, 2, 4 })
         {

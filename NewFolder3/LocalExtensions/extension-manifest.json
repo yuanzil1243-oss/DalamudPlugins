@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "upstreamVersion": "0.7.55.25",
   "upstreamCommit": "0784c86668e547380baac8d37adc547369dab3ac",
-  "localRevision": 3,
+  "localRevision": 4,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2503",
+  "localVersion": "0.7.55.2504",
   "features": [
     "pt-silver-chest-overcap-bounded-per-floor",
     "all-verified-deep-dungeon-knockback-and-draw-in-protection",

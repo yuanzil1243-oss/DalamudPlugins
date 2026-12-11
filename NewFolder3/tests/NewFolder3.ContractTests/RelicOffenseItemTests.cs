@@ -8,6 +8,41 @@ internal static class RelicOffenseItemTests
     {
         int count = 0;
         void Check(string name, Action test) { test(); count++; Console.WriteLine("  ok  relic-offense-" + name); }
+        Check("pt-silver-overflow-reopens-only-after-stock-drops", () =>
+        {
+            var attempts = new PtSilverChestOvercap();
+            Require(attempts.Evaluate(41, 100, 3, false, true, true) == PtSilverChestRelief.Use);
+            Require(attempts.Evaluate(41, 200, 3, true, false, false) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, 400, 3, true, false, true) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, 500, 2, false, false, true) == PtSilverChestRelief.Ready);
+            Require(attempts.Evaluate(42, 550, 3, false, false, false) == PtSilverChestRelief.Skip);
+            Require(!attempts.IsAbandoned(41));
+        });
+        Check("pt-silver-overflow-budget-survives-route-rebuild-and-abandonment-survives-stock-change", () =>
+        {
+            var attempts = new PtSilverChestOvercap();
+            const long arrival = 10000;
+            const long deadline = arrival + PtSilverChestOvercap.ReliefWindowMilliseconds;
+            Require(attempts.Evaluate(41, 0, 3, false, true, false) == PtSilverChestRelief.Use);
+            Require(attempts.Evaluate(41, arrival, 3, false, true, true) == PtSilverChestRelief.Use);
+            Require(attempts.Evaluate(41, deadline - 1, 3, true, false, true) == PtSilverChestRelief.Waiting);
+            Require(attempts.Evaluate(41, deadline, 3, true, false, false) == PtSilverChestRelief.Skip);
+            Require(attempts.Abandon(41));
+            attempts.ObserveSpace(41);
+            Require(attempts.IsAbandoned(41));
+            Require(attempts.Evaluate(41, deadline + 100, 2, false, true, true) == PtSilverChestRelief.Skip);
+            Require(attempts.Evaluate(42, deadline + 100, 3, false, true, true) == PtSilverChestRelief.Use);
+            Require(new PtSilverChestOvercap().Evaluate(41, deadline + 100, 3, false, true, true) == PtSilverChestRelief.Use);
+        });
+        Check("pt-silver-overflow-without-usable-incense-skips-and-unknown-stock-holds", () =>
+        {
+            var attempts = new PtSilverChestOvercap();
+            Require(attempts.Evaluate(41, 0, 3, false, false, true) == PtSilverChestRelief.Skip);
+            Require(attempts.Evaluate(42, 0, -1, false, true, true) == PtSilverChestRelief.Waiting);
+            Require(attempts.Abandon(41));
+            Require(!attempts.Abandon(41));
+            Require(attempts.Evaluate(41, 3000, 3, false, true, true) == PtSilverChestRelief.Skip);
+        });
         foreach (uint dungeon in new uint[] { 1, 2, 4 })
         {
             int start = dungeon == 1 ? 51 : 21;

@@ -274,8 +274,12 @@ internal sealed class ObjectiveSiteDriver : IDisposable
             if (entry.PendingGoldOvercapSlotIndex is { } slot && _knowledge.GetPomanderStock(slot) < 3)
                 entry.PendingGoldOvercapSlotIndex = null;
             if (entry.PendingSilverOvercapStoneRowId.HasValue && SiteSearchBoundary.ReadStoneCount(dd) is >= 0 and < 3)
+            {
+                if (dd->DeepDungeonId == 4) fk.ChestLedger.PtSilverOvercap.ObserveSpace(entry.EntityId);
                 entry.PendingSilverOvercapStoneRowId = null;
-            bool blocked = (entry.PendingGoldOvercapSlotIndex.HasValue || entry.PendingSilverOvercapStoneRowId.HasValue) &&
+            }
+            bool blocked = fk.ChestLedger.PtSilverOvercap.IsAbandoned(entry.EntityId) ||
+                (entry.PendingGoldOvercapSlotIndex.HasValue || entry.PendingSilverOvercapStoneRowId.HasValue) &&
                 _canClearChestOvercap?.Invoke(entry) != true;
             if (blocked != entry.CapacityBlocked) { entry.CapacityBlocked = blocked; _routeDirty = true; }
         }

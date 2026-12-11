@@ -1004,7 +1004,10 @@ bool primaryOwnsOperation = true)
         if (_scopeDd == null) return false;
         if (entry.PendingGoldOvercapSlotIndex is { } slot)
             return CanUseGoldOvercapRelief(slot, _scopeDd);
-        return entry.PendingSilverOvercapStoneRowId.HasValue && SelectSilverOvercapStone(_scopeDd) != 0;
+        if (!entry.PendingSilverOvercapStoneRowId.HasValue) return false;
+        return _scopeDd->DeepDungeonId == 4
+            ? ResolvePtSilverChestOvercap(entry, _scopeDd, atChest: false) != ChestOvercapProgress.PolicySkipped
+            : SelectSilverOvercapStone(_scopeDd) != 0;
     }
 
     private unsafe bool CanUseGoldOvercapRelief(uint slot, InstanceContentDeepDungeon* dd) =>
@@ -1038,6 +1041,7 @@ bool primaryOwnsOperation = true)
         }
         else
         {
+            if (dd->DeepDungeonId == 4) return ResolvePtSilverChestOvercap(entry, dd, atChest: true);
             if (SiteSearchBoundary.ReadStoneCount(dd) < 3)
             {
                 entry.PendingSilverOvercapStoneRowId = null;

@@ -1,15 +1,15 @@
 {
   "Author": "John Smith / Yuzi",
   "Name": "NewFolder3",
-  "Punchline": "基于 .25，支持顺手拾取已现身藏宝箱",
+  "Punchline": "基于 .25，修复妖宫杜松香满库存卡箱",
   "InternalName": "NewFolder3",
   "IconUrl": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/NewFolder3/icon.png",
-  "AssemblyVersion": "0.7.55.2502",
+  "AssemblyVersion": "0.7.55.2503",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
   "RepoUrl": "https://github.com/yuanzil1243-oss/DalamudPlugins",
-  "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2502。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫 21–30、31–40 两份详细地图（2026-12-09.1）。"
+  "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2503。修复妖宫杜松香满库存时反复尝试同一口银箱。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫 21–30、31–40 两份详细地图（2026-12-09.1）。"
 }

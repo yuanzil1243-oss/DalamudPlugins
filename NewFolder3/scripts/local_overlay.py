@@ -37,6 +37,7 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteWorkOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/FloorWorkPolicy.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorExplorationController.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorChestLedger.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorBossController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorSurveyController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorExplorationController.Magicite.cs',

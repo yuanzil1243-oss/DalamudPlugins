@@ -22,7 +22,7 @@ internal sealed class GameContextReader(IClientState client, ICondition conditio
         if (condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51] ||
             condition[ConditionFlag.WatchingCutscene] || condition[ConditionFlag.WatchingCutscene78] ||
             condition[ConditionFlag.OccupiedInCutSceneEvent]) return Block("过场／加载中：已撤销修正");
-        bool canWalk = !player.IsDead && !player.IsCasting &&
+        bool canWalk = !player.IsDead &&
             !condition[ConditionFlag.Unconscious] && !condition[ConditionFlag.Mounted] &&
             !condition[ConditionFlag.RidingPillion] && !condition[ConditionFlag.InFlight] &&
             !condition[ConditionFlag.Swimming] && !condition[ConditionFlag.Diving] &&

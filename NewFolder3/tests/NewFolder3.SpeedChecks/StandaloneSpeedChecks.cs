@@ -62,6 +62,21 @@ internal static unsafe class StandaloneSpeedChecks
                     host.Flags.Add(flag); controller.Update(); Require(backend.Released);
                     host.Flags.Remove(flag); Warm(); Require(!backend.Released);
                 });
+            check("standalone-casting-preserves-multiplier-through-cast-end", () =>
+            {
+                config.LocalSpeedMultiplier = 1.5f;
+                Warm();
+                host.LocalPlayer!.IsCasting = true;
+                controller.Update();
+                var leaseField = typeof(NativeSpeedBackend).GetField("lease", Private)!;
+                var duringCast = (SpeedLease)leaseField.GetValue(backend)!;
+                Require(duringCast.Apply && duringCast.Multiplier == 1.5f &&
+                    duringCast.Allows(reader.Read(), Environment.TickCount64));
+                host.LocalPlayer.IsCasting = false;
+                controller.Update();
+                var afterCast = (SpeedLease)leaseField.GetValue(backend)!;
+                Require(afterCast.Apply && afterCast.Allows(reader.Read(), Environment.TickCount64));
+            });
             check("standalone-death-releases-and-return-resumes", () =>
             {
                 host.LocalPlayer!.IsDead = true; controller.Update(); Require(backend.Released);

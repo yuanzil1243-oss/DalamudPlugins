@@ -4,12 +4,12 @@
   "Punchline": "基于 .25，修复妖宫杜松香满库存卡箱",
   "InternalName": "NewFolder3",
   "IconUrl": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/NewFolder3/icon.png",
-  "AssemblyVersion": "0.7.55.2504",
+  "AssemblyVersion": "0.7.55.2505",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "LoadRequiredState": 0,
   "LoadSync": false,
   "CanUnloadAsync": false,
   "RepoUrl": "https://github.com/yuanzil1243-oss/DalamudPlugins",
-  "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2504。修复妖宫银箱满库存且无法使用杜松香时的卡箱：到箱后最多等待 8 秒，仍无法腾位则本层跳过该箱。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫 21–30、31–40 两份详细地图（2026-12-09.1）。"
+  "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2505。移速调整覆盖读条期间游戏允许的移动。修复妖宫银箱满库存且无法使用杜松香时的卡箱：到箱后最多等待 8 秒，仍无法腾位则本层跳过该箱。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫 21–30、31–40 两份详细地图（2026-12-09.1）。"
 }

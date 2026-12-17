@@ -18,9 +18,9 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 ## 测试通道
 
-测试版 **0.7.2511.02** 开放 2–4 人组队协作，正式版仍为 0.7.55.2511。请先阅读[组队试用说明](docs/组队协作测试.md)。仅离线验证，建议先在低层测试。
+正式版与测试版均为 0.7.55.2511，安装包完全相同。组队测试版已撤下。已安装 0.7.2511.02 或 0.7.2509.12 的用户如未自动回退，请在副本外停止任务，备份并保留配置，关闭测试版选项后重新安装正式版。
 
-[测试版安装包](dist/NewFolder3/testing/0.7.2511.02/NewFolder3.zip) · [源码](dist/NewFolder3/testing/0.7.2511.02/NewFolder3-source.zip)
+[测试版安装包](dist/NewFolder3/testing/0.7.55.2511/NewFolder3.zip) · [源码](dist/NewFolder3/testing/0.7.55.2511/NewFolder3-source.zip)
 
 ## 历史版本
 

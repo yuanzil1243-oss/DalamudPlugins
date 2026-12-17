@@ -19,9 +19,9 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "Changelog": "0.7.55.2511：U 宫 91–98 层的正统无人机不再作为常规或次级主动接战目标。保留 60 秒无目标兜底和已接战处理。采掘无人机规则不变。",
-    "TestingAssemblyVersion": "0.7.55.2511",
+    "TestingAssemblyVersion": "0.7.2511.02",
     "TestingDalamudApiLevel": 15,
-    "TestingChangelog": "0.7.55.2511：U 宫 91–98 层的正统无人机不再作为常规或次级主动接战目标。保留 60 秒无目标兜底和已接战处理。采掘无人机规则不变。",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/dist/NewFolder3/testing/0.7.55.2511/NewFolder3.zip"
+    "TestingChangelog": "0.7.2511.02 组队协作首测。2–4 人手动进本，各自识别小队，队长可发队频设置。默认 61 层起集火，支持分房搜箱、分别指定强化自身和防御、单层暂停。仅普通层，使用外部循环。Boss、救援、结算与存档请手动处理。尚未多人实测。",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/dist/NewFolder3/testing/0.7.2511.02/NewFolder3.zip"
   }
 ]

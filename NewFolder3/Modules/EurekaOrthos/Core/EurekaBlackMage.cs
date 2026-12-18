@@ -18,8 +18,9 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         if (!Supports(f.Level) || f.MaxMp <= 0) yield break;
         bool paradox = f.Level >= 90 && g.Paradox;
         bool area = f.AllowArea && !f.Boss && f.InCombat;
+        bool justUsedFireParadox = f.RecentGcd == Paradox && !f.LastParadoxInIce;
         bool finishingShift = f.Level >= 90 && f.HasTarget && !area && g.Fire is 1 or 2 &&
-            (g.Firestarter || paradox || f.RecentGcd == Paradox || f.AwaitingFireProc);
+            (g.Firestarter || paradox || justUsedFireParadox || f.AwaitingFireProc);
         // Out-of-combat preparation is self-only. A corpse or a preselected next
         // target must not suppress it. Unavailable abilities fall through to the pull.
         if (!f.InCombat && !f.Boss && f.IdleRecovery)
@@ -39,23 +40,37 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         if (finishingShift)
         {
             if (g.Firestarter) yield return new(Fire3, InstantOnly:true);
-            else if (f.RecentGcd != Paradox && paradox && f.Mp >= 1600)
+            else if (!justUsedFireParadox && paradox && f.Mp >= 1600)
                 yield return new(Paradox, InstantOnly:true);
-            if (g.Firestarter || f.RecentGcd == Paradox || f.AwaitingFireProc || paradox && f.Mp >= 1600)
+            if (g.Firestarter || justUsedFireParadox || f.AwaitingFireProc || paradox && f.Mp >= 1600)
                 yield break;
         }
-        if (!area && f.Level >= 90 && g.Ice == 3 && !f.AbilitySealed)
+        if (!area && f.Level >= 90 && g.Ice == 3 && g.Hearts >= 3)
         {
-            // Aspect Mastery V lights Paradox on leaving UI3 with three hearts,
-            // even when the crystal is dark in the pre-shift gauge.
-            if (g.Hearts >= 3)
+            // Only offer the ice GCD. A second candidate would let the dispatcher
+            // weave Transpose while Paradox is still waiting for the GCD.
+            bool spent = f.RecentGcd == Paradox && f.LastParadoxInIce;
+            if (paradox && !spent)
+            {
+                yield return new(Paradox, InstantOnly:true);
+                yield break;
+            }
+            if (!f.AbilitySealed)
             {
                 yield return new(Transpose,EurekaAim.Self,true);
                 yield break;
             }
+            if (spent)
+            {
+                yield return new(Fire3);
+                yield break;
+            }
+        }
+        if (!area && f.Level >= 90 && g.Ice == 3 && !f.AbilitySealed)
+        {
             // Do not exchange UI3 before the confirmed Blizzard IV grants its hearts.
             if (f.RecentGcd == Blizzard4) yield break;
-            // Do not spend the reserved proc on a movement filler before Blizzard IV.
+            // Finish Blizzard IV before spending ice Paradox.
             if (instantNeeded && g.Polyglot > 0) yield return poly;
             if (instantNeeded && canWeave) yield return new(Swiftcast,EurekaAim.Self,true);
             yield return new(Blizzard4);

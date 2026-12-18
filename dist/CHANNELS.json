@@ -1,11 +1,8 @@
 {
   "NewFolder3": {
     "stable": {
-      "buildInfo": "dist/NewFolder3/0.7.55.2511/BUILDINFO.json",
+      "buildInfo": "dist/NewFolder3/0.7.55.2512/BUILDINFO.json",
       "sourceCommit": "working-tree"
-    },
-    "testing": {
-      "buildInfo": "dist/NewFolder3/testing/0.7.55.2511/BUILDINFO.json"
     }
   }
 }

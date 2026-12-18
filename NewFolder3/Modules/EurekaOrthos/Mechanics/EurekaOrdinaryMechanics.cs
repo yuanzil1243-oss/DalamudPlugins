@@ -275,6 +275,9 @@ public sealed class EurekaOrdinaryMechanics
         if (!Supports(context) || CoverRange(hazard.ActionId) == null) return hazard;
         var cover = context.Frame.EurekaWallCover.FirstOrDefault(c => c.Source == hazard.SourceId && c.Action == hazard.ActionId);
         if (cover == null) return hazard;
+        if (hazard.ActionId == 33194 && context.Frame.Territory == 1106 &&
+            (context.Actor(hazard.SourceId) is not { OID: 15947, NameID: 12209, IsDead: false } kargas ||
+            cover.CasterPosition != kargas.Position || cover.Stops.Length == 0)) return hazard;
         if (hazard.ActionId == GelatoExplosion)
         {
             var actor = context.Actor(hazard.SourceId);

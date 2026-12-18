@@ -1,4 +1,5 @@
 using System.Numerics;
+using DeepDungeon.Fsd.Dalamud.Movement;
 using DeepDungeon.Fsd.Core.EurekaOrthos;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using MasterPlayer.MechanicRuntime;
@@ -16,7 +17,7 @@ internal sealed partial class NavigationSurface
     internal bool CanAdvanceEureka(EncounterPlanningSnapshot snapshot, Vector3 feet, Vector3 goal) =>
         EurekaFloorEscape.CanAdvance(snapshot,_mapProvider(),new(feet.X,feet.Z),new(goal.X,goal.Z),DateTime.UtcNow);
 
-    private bool PrioritizeEurekaFloorEscape(in NavigationRequest request)
+    private bool PrioritizeEurekaFloorEscape(in NavigationRequest request, bool allowCastCancel)
     {
         var snapshot = request.Encounter;
         bool active = TryEurekaFloorEscape(request) &&
@@ -30,6 +31,9 @@ internal sealed partial class NavigationSurface
             if (EurekaFloorEscape.CanAdvance(snapshot,request.Map,request.Position,leg,request.Now))
                 active = false;
         }
+        if (active && EurekaFloorEscape.ExposedToWinter(snapshot, request.Position, request.Now) &&
+            allowCastCancel && !UserMovementInput.IsActive)
+            PrioritizeEurekaMovement(request.Now);
         if (active != eurekaFloorAvoiding)
         {
             eurekaFloorAvoiding = active;

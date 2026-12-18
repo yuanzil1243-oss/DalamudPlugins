@@ -23,11 +23,14 @@ public static class EurekaPassageLootTime
         return false;
     }
 
+    private const int BossReserve = 360;
+    public static bool ExitOnly(int remainingSeconds) => remainingSeconds is > 0 and <= BossReserve;
+
     public static bool IsTight(int floor, int remainingSeconds)
     {
         // Reserve four minutes per remaining ordinary floor and six for the boss.
         // An unavailable timer suppresses optional detours too.
-        int ordinaryFloorsLeft = 9 - floor % 10;
-        return remainingSeconds <= ordinaryFloorsLeft * 240 + 360;
+        int ordinaryFloorsLeft = floor is >= 91 and <= 98 ? 98 - floor : 9 - floor % 10;
+        return remainingSeconds <= ordinaryFloorsLeft * 240 + BossReserve;
     }
 }

@@ -122,6 +122,60 @@ internal static unsafe class StandaloneSpeedChecks
                 Warm();
             });
 #endif
+            foreach (var (id, zone, boss, last, terminal, rest, exit) in new[]
+            {
+                (1u, 607u, 190, 200, 2007544u, 570u, 2006016u),
+                (3u, 1108u, 99, 100, 2013285u, 1124u, 2013290u)
+            })
+            check("standalone-reward-transition-and-rest-" + id, () =>
+            {
+                config.LocalSpeedMultiplier = 1.75f;
+                void VerifySpeed()
+                {
+                    Warm();
+                    var lease = (SpeedLease)typeof(NativeSpeedBackend).GetField("lease", Private)!.GetValue(backend)!;
+                    Require(lease.Apply && lease.InstantStart && lease.Multiplier == 1.75f &&
+                        lease.Allows(reader.Read(), Environment.TickCount64));
+                }
+                EventFramework.Dungeon->DeepDungeonId = (byte)id;
+                host.TerritoryType = id == 1 ? 606u : zone;
+                EventFramework.Dungeon->Floor = (byte)boss;
+                Warm(); Require(backend.Released);
+                host.TerritoryType = zone;
+                EventFramework.Dungeon->Floor = (byte)last;
+                host.Flags.Add(ConditionFlag.WatchingCutscene);
+                controller.Update(); Require(backend.Released);
+                host.Flags.Remove(ConditionFlag.WatchingCutscene);
+                controller.Update(); Require(backend.Released);
+                VerifySpeed();
+                host.Flags.Clear();
+                Warm(); Require(backend.Released);
+                host.Actors.Add(new StandaloneEvent(terminal));
+                VerifySpeed();
+                host.Flags.Add(ConditionFlag.BoundByDuty);
+                EventFramework.Available = false;
+                VerifySpeed();
+                EventFramework.Available = true;
+                EventFramework.Dungeon->Floor = 1;
+                Warm(); Require(backend.Released);
+                EventFramework.Dungeon->Floor = (byte)last;
+                host.Flags.Clear();
+                host.TerritoryType = rest;
+                Warm(); Require(backend.Released);
+                var portal = new StandaloneEvent(exit);
+                host.Actors.Add(portal);
+                VerifySpeed();
+                host.Flags.Add(ConditionFlag.InCombat);
+                controller.Update(); Require(backend.Released);
+                host.Flags.Clear();
+                VerifySpeed();
+                portal.IsTargetable = false;
+                controller.Update(); Require(backend.Released);
+                host.Actors.Clear();
+                host.Flags.UnionWith([ConditionFlag.BoundByDuty, ConditionFlag.InDeepDungeon]);
+                host.TerritoryType = zone;
+                VerifySpeed();
+            });
             check("standalone-master-off-releases", () =>
             { config.LocalSpeedEnabled = false; controller.Update(); Require(backend.Released); });
             check("standalone-ui-switch-and-multiplier-share-row", () =>

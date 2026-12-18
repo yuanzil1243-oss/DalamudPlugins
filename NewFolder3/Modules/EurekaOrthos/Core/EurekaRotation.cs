@@ -3,7 +3,8 @@ namespace DeepDungeon.Fsd.Core.EurekaOrthos;
 // Host-independent inputs. Job gauges live in the individual job adapters.
 public readonly record struct EurekaCombatFrame(int Level, int Mp, int MaxMp, bool InCombat,
     bool Moving, bool AbilitySealed, bool Boss, bool HasTarget, float HpRatio,
-    float DotSeconds, bool AllowArea, bool IdleRecovery, float GcdLeft, uint RecentGcd = 0, bool AwaitingFireProc = false);
+    float DotSeconds, bool AllowArea, bool IdleRecovery, float GcdLeft, uint RecentGcd = 0, bool AwaitingFireProc = false,
+    bool LastParadoxInIce = false);
 
 public enum EurekaAim { Target, Self, Area }
 public readonly record struct EurekaSpell(uint Id, EurekaAim Aim = EurekaAim.Target, bool Ability = false,
@@ -22,7 +23,8 @@ public sealed class EurekaRotationSession
     public long LastDiagnostic;
     public uint Pending { get; private set; }
     public uint PendingTarget { get; private set; }
-    private bool pendingAbility;
+    private bool pendingAbility, pendingIceParadox;
+    public bool LastParadoxInIce { get; private set; }
     private uint lastGcd;
     public long LastGcdAt { get; private set; }
     public int LoggedMp = -1;
@@ -47,6 +49,7 @@ public sealed class EurekaRotationSession
         Pending = 0;
         PendingTarget = 0;
         lastGcd = 0;
+        LastParadoxInIce = pendingIceParadox = false;
         LastGcdAt = 0;
         LoggedMp = -1;
         FireShiftUntil = EmergencyUntil = NextCheck = LastExtraAt = 0;
@@ -71,11 +74,12 @@ public sealed class EurekaRotationSession
     public bool AllowArea(long now, ulong center, int verified, bool safe) =>
         safe && Fresh(now,center) && PackSize is 3 or 4 && PackSize == verified && ExtraTarget == 0;
 
-    public void Sent(uint action, long now, bool ability = false, uint target = 0)
+    public void Sent(uint action, long now, bool ability = false, uint target = 0, bool iceParadox = false)
     {
         Pending = action;
         PendingTarget = target;
         pendingAbility = ability;
+        pendingIceParadox = iceParadox;
         sent = now;
         NextCheck = now+100;
     }
@@ -86,6 +90,7 @@ public sealed class EurekaRotationSession
         if (!pendingAbility)
         {
             lastGcd = confirmed ? action : 0;
+            LastParadoxInIce = confirmed && pendingIceParadox;
             LastGcdAt = now;
             LoggedMp = -1;
         }

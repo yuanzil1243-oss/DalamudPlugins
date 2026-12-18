@@ -12,6 +12,11 @@ internal static class EurekaHoardLootChecks
     {
         var checks = 0;
         void Require(bool value, string name) { if (!value) throw new Exception(name); ++checks; }
+        Require(EurekaPassageLootTime.ExitOnly(360) && !EurekaPassageLootTime.ExitOnly(361) &&
+            !EurekaPassageLootTime.ExitOnly(-1), "reserve boss time without treating unknown seconds as an emergency");
+        Require(EurekaPassageLootTime.IsTight(98,360) && !EurekaPassageLootTime.IsTight(98,361) &&
+            EurekaPassageLootTime.IsTight(97,600) && EurekaPassageLootTime.IsTight(88,600),
+            "U99 is the boss, not an extra ordinary floor");
         bool Side(int level, int adjacent, int leg = -1, bool silver = true, bool tight = false) =>
             EurekaPassageLootTime.AllowSideSilver(level, silver, tight, leg, 5, new[] { 2, 3, 4 }, 1, new[] { adjacent });
         Require(Side(91, 3) && Side(98, 4) && !Side(89, 3) && !Side(99, 3), "extra silver rooms only U91-98");

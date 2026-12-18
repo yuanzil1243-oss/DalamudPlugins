@@ -42,6 +42,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
         internal ulong EurekaRoomPriorityId { get; set; }
         internal int EurekaSinglePullFloor { get; set; }
         internal ulong EurekaSecondaryPullTargetId { get; set; }
+        internal readonly System.Collections.Generic.HashSet<ulong> EurekaDeferredAmphibians = new();
 #endif
 		internal readonly FsdChestInteraction ChestInteraction;
         internal DeepDungeon.Fsd.Core.FarmingPlan? FarmingPlan;

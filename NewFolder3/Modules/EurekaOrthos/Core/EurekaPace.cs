@@ -5,6 +5,13 @@ public sealed class EurekaPace
 {
     private readonly Dictionary<(uint Job,uint Type), (int Count,float Seconds)> times = [];
     private readonly HashSet<uint> unsafeTypes = [];
+
+    // On the next patrol prefer an adjacent room over immediately repeating the last probe.
+    public static int RepeatPenalty(uint dungeon, int room, int previous) =>
+        dungeon == 3 && room >= 0 && room == previous ? 2 : 0;
+
+    public static int PotionRecheck(uint? status, bool readyCooldown) =>
+        status == 580 && readyCooldown ? 100 : 500;
     public void Observe(uint job, uint type, float seconds)
     {
         if (job == 0 || type == 0 || !float.IsFinite(seconds) || seconds is < 4 or > 90) return;

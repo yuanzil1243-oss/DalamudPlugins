@@ -9,6 +9,14 @@ namespace MoveSpeedLab;
 /// <summary>Reads current host structs and the optional U70 movement authorization.</summary>
 internal sealed class GameContextReader(IClientState client, ICondition condition, IObjectTable objects)
 {
+    private bool HasEvent(uint id)
+    {
+        foreach (var obj in objects)
+            if (obj.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj &&
+                obj.BaseId == id && obj.IsTargetable) return true;
+        return false;
+    }
+
     public unsafe SpeedContext Read()
     {
         uint territory = client.TerritoryType;
@@ -28,13 +36,31 @@ internal sealed class GameContextReader(IClientState client, ICondition conditio
             !condition[ConditionFlag.RidingPillion] && !condition[ConditionFlag.InFlight] &&
             !condition[ConditionFlag.Swimming] && !condition[ConditionFlag.Diving] &&
             !condition[ConditionFlag.Jumping] && !condition[ConditionFlag.Jumping61];
+        // Separate post-run maps have no active deep-dungeon director. Require the
+        // matching exit object as well as the map, and never invent a floor number.
+        if (territory is 570 or 1124 && canWalk && !condition[ConditionFlag.InCombat])
+        {
+            var rest = territory == 570 ? (Dungeon: 1u, Exit: 2006016u) : (Dungeon: 3u, Exit: 2013290u);
+            if (HasEvent(rest.Exit))
+                return new(new(territory, rest.Dungeon, 0), true, inDuty, inDeepDungeon, true,
+                    FloorKind.Result, "已确认地宫结算休息区", RewardScene: true);
+        }
         if (!inDeepDungeon)
             return new(identity, true, inDuty, false, canWalk, FloorKind.Unknown,
                 canWalk ? "副本外／非地宫" : "角色当前不能进行普通步行实验");
-        if (!knownTerritory || !inDuty) return Block("地宫区域未确认或不在有效副本中");
-        var events = EventFramework.Instance();
+        if (!knownTerritory) return Block("地宫区域未确认");
+        var events = inDuty ? EventFramework.Instance() : null;
         var dungeon = events != null ? events->GetInstanceContentDeepDungeon() : null;
-        if (dungeon == null) return Block("地宫原生控制器不可用");
+        if (dungeon == null)
+        {
+            // Both the duty flag and the director may clear before departure.
+            // Require a live final-floor event. Never override a conflicting live director.
+            if (canWalk && territory is 607 or 1108 && !condition[ConditionFlag.InCombat] &&
+                (HasEvent(2005809) || (territory == 607 ? HasEvent(2007544) || HasEvent(2007545) : HasEvent(2013285))))
+                return new(new(territory, expected, last), true, inDuty, true, true,
+                    FloorKind.Result, "已确认终局奖励物件", RewardScene: true);
+            return Block(inDuty ? "地宫原生控制器不可用" : "不在有效副本中");
+        }
         uint id = dungeon->DeepDungeonId;
         int floor = dungeon->Floor;
         if (id != expected || floor < first || floor > last)

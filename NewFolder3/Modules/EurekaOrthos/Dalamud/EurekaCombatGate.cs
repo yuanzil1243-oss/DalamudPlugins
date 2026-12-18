@@ -18,6 +18,8 @@ internal static class EurekaCombatGate
 
     internal static bool Allows(RunContext context, IBattleChara target) =>
         AllowsGeneralPull(context, target) &&
+        !(EurekaThreatPolicy.AmphibianRooms(context.Duty.DungeonId, Service.ClientState.TerritoryType, context.Duty.Floor) &&
+            context.EurekaDeferredAmphibians.Contains(target.GameObjectId)) &&
         (!IsSecondaryPull(context, target) ||
             !context.Duty.PassageOpen && context.EurekaSecondaryPullTargetId == target.GameObjectId &&
             context.ClearingTargetId == target.GameObjectId);
@@ -28,6 +30,8 @@ internal static class EurekaCombatGate
 
     private static bool AllowsGeneralPull(RunContext context, IBattleChara target) =>
         Allows(context) &&
+        !(EurekaThreatPolicy.AmphibianRooms(context.Duty.DungeonId, Service.ClientState.TerritoryType, context.Duty.Floor) &&
+            target.StatusList.Any(s => s.StatusId == EurekaThreatPolicy.EvasionUp)) &&
         (context.Duty.DungeonId != 3 || context.Duty.IsBossFloor ||
             !target.StatusList.Any(status => status.StatusId == DreadBeastAura)) &&
         !(context.Duty.DungeonId == 3 &&

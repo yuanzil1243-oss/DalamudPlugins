@@ -58,7 +58,7 @@ internal partial class FsdEngine
             !_currentDeepDungeonState.IsValid || _currentDeepDungeonState.IsTransitioning ||
             _currentDeepDungeonState.Floor != ctx.Duty.Floor || !EurekaRuntime.Enabled ||
             ctx.Duty.Floor is 0 or >=100 || HoldingForClone || ctx.CloneOutputStopped ||
-            EurekaGazePolicy.Holds(ctx) || MechanicExecutionState.ActionsBlocked ||
+            EurekaGazePolicy.Holds(ctx) || EvadingWinter() || MechanicExecutionState.ActionsBlocked ||
             Service.LocalPlayer is not { IsDead:false, Address:not 0 } player ||
             Service.Condition[ConditionFlag.BetweenAreas] || Service.Condition[ConditionFlag.BetweenAreas51] ||
             Service.Condition[ConditionFlag.WatchingCutscene] || Service.Condition[ConditionFlag.WatchingCutscene78] ||
@@ -149,7 +149,7 @@ internal partial class FsdEngine
                     dot = Math.Max(dot,s.RemainingTime);
         var frame = new EurekaCombatFrame(Math.Min(90,(int)player.Level),(int)player.CurrentMp,(int)player.MaxMp,
             combat,moving,sealedAbilities,boss,hasTarget,hasTarget ? (float)selected!.CurrentHp/selected.MaxHp : 0,
-            dot,area,recover,remaining,recent,now < state.FireShiftUntil);
+            dot,area,recover,remaining,recent,now < state.FireShiftUntil,state.LastParadoxInIce);
         foreach (var spell in job.Choose(frame,player))
         {
             if (spell.Ability && sealedAbilities || spell.Aim == EurekaAim.Area && !area) continue;
@@ -224,17 +224,19 @@ internal partial class FsdEngine
         var state=ctx.EurekaRotation;
         if (accepted)
         {
-            if (adjusted is 154 or 3576 or 152 or 149 or 16506)
+            bool iceParadox = false;
+            if (adjusted is 154 or 3576 or 152 or 149 or 16506 or 25797)
             {
                 var gauge=Service.JobGauges.Get<global::Dalamud.Game.ClientState.JobGauge.Types.BLMGauge>();
+                iceParadox = adjusted == 25797 && gauge.UmbralIceStacks > 0;
                 if (adjusted == 149)
                     state.FireShiftUntil = gauge.UmbralIceStacks == 3 ? now + 1800 : 0;
                 EurekaDiagnostics.Record("eureka-ice-request", new { floor=state.Floor, adjusted,
-                    player.Level, player.CurrentMp, player.MaxMp, gauge.AstralFireStacks, gauge.UmbralIceStacks, gauge.UmbralHearts,
+                    player.Level, player.CurrentMp, player.MaxMp, gauge.AstralFireStacks, gauge.UmbralIceStacks, gauge.UmbralHearts, gauge.IsParadoxActive,
                     inCombat=Service.Condition[ConditionFlag.InCombat],
                     recent=state.RecentGcd(now), elapsedMs=state.LastGcdAt==0 ? -1 : now-state.LastGcdAt });
             }
-            state.Sent(adjusted,now,spell.Ability,target.EntityId);
+            state.Sent(adjusted,now,spell.Ability,target.EntityId,iceParadox);
         }
         else state.NextCheck=now+180;
         _ddHost?.FloorController.RecordReplayEvent("eureka-rotation-action",new { floor=state.Floor,

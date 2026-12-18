@@ -17,7 +17,7 @@ namespace Dalamud.Game.ClientState.Conditions
     {
         BoundByDuty, BoundByDuty56, BoundByDuty95, InDeepDungeon, BetweenAreas, BetweenAreas51,
         WatchingCutscene, WatchingCutscene78, OccupiedInCutSceneEvent, Unconscious,
-        Mounted, RidingPillion, InFlight, Swimming, Diving, Jumping, Jumping61
+        Mounted, RidingPillion, InFlight, Swimming, Diving, Jumping, Jumping61, InCombat
     }
 }
 namespace Dalamud.Plugin.Services
@@ -27,7 +27,7 @@ namespace Dalamud.Plugin.Services
     public interface ICondition { bool this[ConditionFlag flag] { get; } }
     public interface IObjectTable : IEnumerable<Dalamud.Game.ClientState.Objects.Types.IGameObject>
     { StandalonePlayer? LocalPlayer { get; } }
-    public interface IPluginLog { void Warning(string message); }
+    public interface IPluginLog { void Warning(string message); void Debug(string message) { } }
     public sealed class StandalonePlayer : Dalamud.Game.ClientState.Objects.Types.IBattleChara
     {
         public bool IsDead { get; set; }
@@ -48,6 +48,13 @@ namespace Dalamud.Plugin.Services
         public uint CastActionId => actionId;
         public uint CastTargetObjectId => targetId;
     }
+    public sealed class StandaloneEvent(uint id) : Dalamud.Game.ClientState.Objects.Types.IGameObject
+    {
+        public bool IsTargetable { get; set; } = true;
+        public Dalamud.Game.ClientState.Objects.Enums.ObjectKind ObjectKind => Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj;
+        public uint BaseId => id;
+        public uint GameObjectId => 300;
+    }
     public sealed class StandaloneHost : IClientState, ICondition, IObjectTable, IPluginLog
     {
         public List<Dalamud.Game.ClientState.Objects.Types.IGameObject> Actors { get; } = [];
@@ -67,13 +74,14 @@ namespace Dalamud.Plugin.Services
 }
 namespace Dalamud.Game.ClientState.Objects.Enums
 {
-    public enum ObjectKind { Player, BattleNpc }
+    public enum ObjectKind { Player, BattleNpc, EventObj }
 }
 namespace Dalamud.Game.ClientState.Objects.Types
 {
     using Dalamud.Game.ClientState.Objects.Enums;
     public interface IGameObject
     {
+        bool IsTargetable => true;
         ObjectKind ObjectKind { get; }
         uint BaseId { get; }
         uint GameObjectId { get; }

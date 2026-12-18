@@ -1,3 +1,0 @@
-b2a285a63d8cb4bc5a3ab68bb8a3f70fd5ce0372f1c8614ffc14ee02cee2f090  BUILDINFO.json
-d51dec8a82469b8ac2b93538095c8ff88cdd92740213ccbcd13ba14d7edadf44  NewFolder3-source.zip
-e25c14e5e92da6712f37578e32472e9aac4ea8e1dbfe0a9dce9a78fb7d9f7453  NewFolder3.zip

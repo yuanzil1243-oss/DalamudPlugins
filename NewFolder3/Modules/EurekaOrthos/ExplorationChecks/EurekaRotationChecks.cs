@@ -98,8 +98,35 @@ internal static class EurekaRotationChecks
         Check(First(f with {Level=89},ice)==152 && First(seal,ice)==152,"unlearned Paradox or sealed abilities use the standard entry");
         var ready = ice with { Paradox=true };
         var af1 = fire with { Fire=1, Paradox=true };
-        Check(blm.Choose(f,ready).Single().Id==149 && blm.Choose(f,ready with { Firestarter=true }).Single().Id==149 &&
-            First(f,ice with { Firestarter=true })==149,"both AF1 routes reserve the shift");
+        var afterIce4 = f with { Boss=true, Mp=200, RecentGcd=3576, GcdLeft=1.2f };
+        foreach (bool proc in new[] {false,true})
+        foreach (bool moving in new[] {false,true})
+        foreach (bool sealedAbility in new[] {false,true})
+        {
+            var frame = afterIce4 with { Moving=moving, AbilitySealed=sealedAbility };
+            var gauge = ready with { Firestarter=proc };
+            Check(blm.Choose(frame,gauge).Single() is { Id:25797, InstantOnly:true, Ability:false },
+                "floor 50: no Transpose fallback during ice Paradox recast");
+            Check(blm.Choose(frame with { GcdLeft=0, Mp=10000 },gauge).Single().Id==25797,
+                "full MP and Firestarter cannot skip ice Paradox");
+        }
+        var history = new EurekaRotationSession();
+        history.Sent(25797,1000,iceParadox:true);
+        Check(history.ObserveResult(25797,1100,false) && !history.LastParadoxInIce &&
+            First(f,ready)==25797,"rejected Paradox allows retry");
+        history.Sent(25797,1300,iceParadox:true);
+        Check(history.ObserveResult(25797,1400,true) && history.LastParadoxInIce,"confirmed ice Paradox");
+        var spent = f with { RecentGcd=history.RecentGcd(1500), LastParadoxInIce=history.LastParadoxInIce };
+        Check(First(spent,ready)==149 && First(spent,ice)==149 && First(f,ice with { Firestarter=true })==149,
+            "shift after ice Paradox even with delayed gauge");
+        Check(First(spent with { AbilitySealed=true, Mp=200 },ready with { Firestarter=true })==152,
+            "sealed transition skips Transpose and second Blizzard IV");
+        history.Sent(149,1800,true);
+        Check(history.ObserveResult(149,1900,true) && history.LastParadoxInIce &&
+            First(spent,af1)==25797 && First(spent,af1 with { Firestarter=true })==152,
+            "ice Paradox is not a spent fire Paradox");
+        history.Sent(25797,3700);
+        Check(history.ObserveResult(25797,3800,true) && !history.LastParadoxInIce,"fire receipt clears ice flag");
         Check(blm.Choose(f,af1).Single().Id==25797 &&
             blm.Choose(f,af1 with { Firestarter=true }).Single() is {Id:152,InstantOnly:true} &&
             !blm.Choose(f with {RecentGcd=25797},af1 with {Paradox=false}).Any(),"AF1 waits for Firestarter");
@@ -149,11 +176,11 @@ internal static class EurekaRotationChecks
         foreach(var moving in new[]{true,false})
         foreach(var boss in new[]{true,false})
         foreach(var mp in new[]{0,800,1600,2400,10000})
-        foreach(var gauge in new[]{default,ice,fire,ice with { Ice=1, Hearts=0 },ice with {Ice=2,Instant=true},ice with { Hearts=0,Paradox=true },fire with { Thunderhead=true,Polyglot=2,Firestarter=true }})
+        foreach(var gauge in new[]{default,ice,ready,fire,ice with { Ice=1, Hearts=0 },ice with {Ice=2,Instant=true},ice with { Hearts=0,Paradox=true },fire with { Thunderhead=true,Polyglot=2,Firestarter=true }})
         {
             var frame=f with { Level=level, AbilitySealed=banned,AllowArea=aoe,Moving=moving,Boss=boss,Mp=mp,GcdLeft=1 };
             var spells=blm.Choose(frame,gauge).ToList();
-            bool shift = level==90 && !banned && (!aoe || boss) && gauge.Ice==3 && gauge.Hearts==3;
+            bool shift = level==90 && !banned && (!aoe || boss) && gauge.Ice==3 && gauge.Hearts==3 && !gauge.Paradox;
             Check(spells.All(s=>s.Id!=156) && (shift ? spells.Count==1 && spells[0] is {Id:149,Ability:true,Aim:EurekaAim.Self}
                     : spells.All(s=>s.Id!=149)) && (!banned || !spells.Any(s=>s.Ability)) &&
                 (aoe && !boss || spells.All(s=>s.Aim!=EurekaAim.Area)),"job policy combinations");

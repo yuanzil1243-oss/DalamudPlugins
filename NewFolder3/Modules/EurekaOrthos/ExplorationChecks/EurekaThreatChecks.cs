@@ -6,6 +6,18 @@ internal static class EurekaThreatChecks
     {
         int checks = 0;
         void Check(bool value, string message) { checks++; if (!value) throw new Exception(message); }
+        Check(EurekaPace.PotionRecheck(580,true) == 100 && EurekaPace.PotionRecheck(580,false) == 500 &&
+            EurekaPace.PotionRecheck(null,true) == 500, "retry status check only for 580 with cooldown ready");
+        Check(EurekaPace.RepeatPenalty(3,2,2) > 1 && EurekaPace.RepeatPenalty(3,3,2) == 0 &&
+            EurekaPace.RepeatPenalty(1,2,2) == 0, "soft patrol preference applies to the last U room only");
+        Check(EurekaThreatPolicy.AmphibianRooms(3,1105,61) && EurekaThreatPolicy.AmphibianRooms(3,1105,69) &&
+            !EurekaThreatPolicy.AmphibianRooms(3,1105,70) && !EurekaThreatPolicy.AmphibianRooms(1,1105,61) &&
+            !EurekaThreatPolicy.AmphibianRooms(3,1106,61), "amphibian rules are local to U61-69");
+        Check(EurekaThreatPolicy.IsAmphibian(15937,12189) && !EurekaThreatPolicy.IsAmphibian(15937,12209) &&
+            EurekaThreatPolicy.EvasionUp == 2402, "amphibian identity and evasion aura");
+        Check(EurekaThreatPolicy.DeferAmphibian(24,1u<<24) && !EurekaThreatPolicy.DeferAmphibian(24,1u<<23) &&
+            !EurekaThreatPolicy.DeferAmphibian(0,0) && !EurekaThreatPolicy.DeferAmphibian(-1,uint.MaxValue),
+            "only an eligible non-amphibian in the same room defers the pull");
         for (int floor = 91; floor <= 99; ++floor)
             Check(EurekaThreatPolicy.IsRoomPriority(3, 1108, floor, 12230, 17, 17) == (floor is >= 93 and <= 95),
                 "room Zaghnal only on its ordinary floors");

@@ -3,6 +3,13 @@ namespace DeepDungeon.Fsd.Core.EurekaOrthos;
 /// <summary>Observed high-phase threats and conservative final-set rules.</summary>
 public static class EurekaThreatPolicy
 {
+    public const uint EvasionUp = 2402;
+    public static bool AmphibianRooms(uint dungeon, uint territory, int floor) =>
+        dungeon == 3 && territory == 1105 && floor is >= 61 and <= 69;
+    public static bool IsAmphibian(uint baseId, uint nameId) => (baseId, nameId) == (15937, 12189);
+    public static bool DeferAmphibian(int room, uint ordinaryRooms) =>
+        room is >= 0 and < 25 && (ordinaryRooms & (1u << room)) != 0;
+
     // Recorded stable +14 hits: ghost 32389, water sprite 32391, imp 32383,
     // ghost eye 32548, demolisher 32530, OID15842 32416.
     public static bool IsKnownThreat(uint baseId, uint nameId) =>

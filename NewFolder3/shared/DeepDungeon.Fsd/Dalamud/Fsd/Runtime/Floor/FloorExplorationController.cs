@@ -138,6 +138,7 @@ internal sealed partial class FloorExplorationController : IDisposable
         IsDisposed = true;
 #if NEWFOLDER3_U_MODULE
         _chaseHelper.EurekaScore = null;
+        _ctx?.EurekaDeferredAmphibians.Clear();
         CancelEurekaDread("floor-disposed");
         DeepDungeon.Fsd.Core.EurekaOrthos.EurekaRuntime.Release(Generation);
 #endif
@@ -275,6 +276,7 @@ bool primaryOwnsOperation = true)
 #if NEWFOLDER3_U_MODULE
         allowNew = EurekaAllowNewTargets(allowNew);
         if (DungeonId == 3) _chaseHelper.EurekaScore ??= ScoreEurekaMob;
+        if (allowNew && DungeonId == 3 && Floor is >= 61 and <= 69) RefreshEurekaRoomOrder();
 #endif
         var blockedAggroId = _coordRecoveryController?.BlockedAggroId ?? 0;
         float range = _ctx.CombatAssist.GetEngageRange();

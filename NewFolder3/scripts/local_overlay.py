@@ -16,6 +16,8 @@ import tempfile
 from local_version import ROOT, check, make_version
 
 HOOKS = {
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteSearchBoundary.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Helpers/RecoveryPotionHelper.cs',
  'YAxisAdjustController.cs',
  'shared/DeepDungeon.Fsd/Core/ResultAltarPolicy.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Service.cs',

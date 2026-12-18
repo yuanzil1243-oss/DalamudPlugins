@@ -246,7 +246,7 @@ internal sealed partial class NavigationSurface : INavSurface, IDisposable
         if (DriveEurekaBoss30Line(snap, playerPos, dest, arrivalRadius, speed, map, eurekaProbe, now))
             return NavigationState.Moving;
         bool floorAvoiding = PrioritizeEurekaFloorEscape(new(now, _observed.Position,
-            new(dest.X, dest.Z), arrivalRadius, speed, map, snap) { PlayerHeight = playerPos.Y });
+            new(dest.X, dest.Z), arrivalRadius, speed, map, snap) { PlayerHeight = playerPos.Y }, eurekaSafetyMovement);
         if (floorAvoiding)
         {
             // Neither region search nor prepared pursuit paths own movement during the cast.

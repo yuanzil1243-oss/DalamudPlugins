@@ -211,6 +211,41 @@ internal static class EurekaOrdinaryChecks
                 "U48 validates a reachable stop beyond the old 8m scan");
         }
 
+        // Captured U75 position and map. The wall evidence is synthetic.
+        {
+            var feet75 = new Vector2(-222.125f, 417.625f);
+            var winter = Start(33194, 5);
+            var kargas = mob with { OID = 15947, NameID = 12209,
+                Position = new(-220.38611f, .23593685f, 422.17126f), Cast = winter.Cast };
+            var key75 = new FloorMapKey(3, 8, 1106, 0);
+            var map75 = FloorMap.Get(key75, 75) ?? throw new Exception("Missing U75 replay map");
+            var nav75 = new NavBitmap(map75, key75, new ushort[25]);
+            var stop75 = Enumerable.Range(0, 32).Select(i => feet75 + 11f * new Vector2(MathF.Cos(i*.2f), MathF.Sin(i*.2f)))
+                .First(p => NavigationGrid.CanStopAt(nav75, new(p.X, 0, p.Y)) &&
+                    nav75.CanTraverse(new(feet75.X, 0, feet75.Y), new(p.X, 0, p.Y)));
+            var sample75 = new EurekaWallCover(8, 33194, [new(stop75.X, stop75.Y)]) { CasterPosition = kargas.Position };
+            EncounterPlanningSnapshot WinterScene(EurekaWallCover sample)
+            {
+                var encounter = new EncounterContext();
+                encounter.Update(Frame(at, kargas, winter) with { EurekaWallCover = [sample],
+                    Actors = [player with { Position = new(feet75.X, 0, feet75.Y) }, kargas] });
+                return encounter.CaptureOrdinary()! with { UsesDutyTerrain = true };
+            }
+            var scene = WinterScene(sample75);
+            Check(EurekaFloorEscape.ExposedToWinter(scene, feet75, at) &&
+                !EurekaFloorEscape.ExposedToWinter(scene, stop75, at) &&
+                !EurekaFloorEscape.ExposedToWinter(scene, feet75, at.AddSeconds(7)), "U75 cast hold only while exposed");
+            var stale = WinterScene(sample75 with { CasterPosition = default });
+            Check(EurekaFloorEscape.ExposedToWinter(stale, stop75, at), "U75 ignores stale cover");
+            var req75 = new NavigationRequest(at, feet75, feet75, 80, 6, nav75, scene)
+                { Observation = new(feet75, Vector2.Zero, at, NavigationMotion.Instant) };
+            var escape75 = new EurekaFloorEscape().Plan(req75, default);
+            Check(escape75 is { PredictedHits: 0 } && Vector2.Distance(escape75.Points[^1].Position, stop75) < .05f,
+                "U75 reaches verified cover beyond 8m before winter impact");
+            Check(new EurekaFloorEscape().Plan(req75 with { Encounter = stale }, default) == null,
+                "U75 cannot reach 40m at normal speed without cover");
+        }
+
         // U81 22:07 replay, seen 1.85s into a 9.7s client cast.
         var washFeet = new Vector3(300.62503f, 0, -217.375f);
         var washedAt = at.AddSeconds(1.854);

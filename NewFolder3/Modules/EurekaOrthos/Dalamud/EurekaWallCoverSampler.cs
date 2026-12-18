@@ -32,14 +32,16 @@ internal sealed class EurekaWallCoverSampler
         foreach (var actor in casters)
         {
             uint action = CoverAction(actor.Cast!.ActionId);
-            if (!refresh && covers.ContainsKey(actor.EntityId)) continue;
+            bool detailed = (frame.Territory, action, actor.OID, actor.NameID) is
+                (1103, 32452, 15866, 12158) or (1106, 33194, 15947, 12209);
+            if (!refresh && covers.TryGetValue(actor.EntityId, out var cached) &&
+                (!detailed || cached.CasterPosition == actor.Position)) continue;
             float reach = EurekaOrdinaryMechanics.CoverRange(action)!.Value + 12;
             if (Vector3.DistanceSquared(player.Position, actor.Position) > reach * reach) { covers.Remove(actor.EntityId); continue; }
-            bool gelato = frame.Territory == 1103 && action == 32452 && actor is { OID: 15866, NameID: 12158 };
             var stops = new List<WPos>();
             // Keep confirmed static-wall stops stable while running toward them.
             // Recheck both heights and the footprint. Never reuse a moved caster.
-            if (gelato && covers.TryGetValue(actor.EntityId, out var previous) && previous.CasterPosition == actor.Position)
+            if (detailed && covers.TryGetValue(actor.EntityId, out var previous) && previous.CasterPosition == actor.Position)
                 foreach (var stop in previous.Stops)
                 {
                     var seed = new Vector3(stop.X, player.Position.Y, stop.Z);
@@ -50,7 +52,7 @@ internal sealed class EurekaWallCoverSampler
                 }
             // Sample current cover and nearby alternatives. Geometry gets a small safe disk
             // only when the entire disk has confirmed cover from normal and offset heights.
-            for (int ring = 0; ring <= (gelato ? 8 : 4) && stops.Count < 12; ring++)
+            for (int ring = 0; ring <= (detailed ? 8 : 4) && stops.Count < 12; ring++)
             {
                 int count = ring == 0 ? 1 : ring <= 4 ? 12 : 16;
                 float distance = ring <= 4 ? 2 * ring : 12 + (ring - 5) * 6;
@@ -59,7 +61,7 @@ internal sealed class EurekaWallCoverSampler
                     float angle = i * MathF.Tau / count;
                     var seed = player.Position + new Vector3(MathF.Sin(angle) * distance, 0, MathF.Cos(angle) * distance);
                     if (!Covered(seed, actor.Position) || !probe.TryStand(seed, out var ground)) continue;
-                    if (gelato && (!Covered(ground, actor.Position) ||
+                    if (detailed && (!Covered(ground, actor.Position) ||
                         stops.Any(s => MathF.Abs(s.X - ground.X) < .3f && MathF.Abs(s.Z - ground.Z) < .3f))) continue;
                     stops.Add(new(ground.X, ground.Z));
                     if (stops.Count == 12) break;

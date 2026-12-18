@@ -88,6 +88,11 @@ internal sealed partial class ObjectiveSiteDriver
             if (site.Kind != ObjectiveSiteKind.ConfirmedChest) continue;
             // Finish an in-progress interaction even if the time budget changed.
             if (CommitProtected && SiteKey(site) == _committedKey) continue;
+            if (EurekaPassageLootTime.ExitOnly(remaining))
+            {
+                sites.RemoveAt(i);
+                continue;
+            }
             int leg = passageLootRoute.IndexOf(site.RoomIndex);
             bool alongRoute = leg >= passageLootProgress;
             // The room just traversed can also border the exit, but that

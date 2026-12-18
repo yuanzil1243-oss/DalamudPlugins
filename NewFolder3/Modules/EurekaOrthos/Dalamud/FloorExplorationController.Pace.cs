@@ -17,10 +17,35 @@ internal sealed partial class FloorExplorationController
     private ulong paceTarget, preparedNext;
     private long paceStarted, nextPace, nextPreview, previewUntil;
     private uint paceType, paceName;
-    private bool paceSolo;
+    private bool paceSolo, paceEvasion;
     private int packFloor;
     private Vector3 advanceStop;
     private ulong advancingToward;
+
+    // Only defer a salamander when its own room still has a legal alternative.
+    // Two salamanders alone must never exclude each other. Aggro is handled first.
+    private readonly List<(ulong Id, int Room)> amphibians = [];
+    private unsafe void RefreshEurekaRoomOrder()
+    {
+        _ctx.EurekaDeferredAmphibians.Clear();
+        if (!EurekaThreatPolicy.AmphibianRooms(DungeonId, Service.ClientState.TerritoryType, Floor) ||
+            _scopeDd == null || NormalGraph?.GetCompleteCenters(_scopeDd) is not { } centers) return;
+        amphibians.Clear();
+        uint ordinaryRooms = 0;
+        foreach (var obj in Service.GameObjects)
+        {
+            if (obj is not IBattleNpc mob || !LiveEnemy(mob) || _ctx.IsCombatTargetSuppressed(mob.GameObjectId)) continue;
+            int room = RoomGraph.GetRoomIndexForPosition(centers, mob.Position);
+            if (room is < 0 or >= 25) continue;
+            if (EurekaThreatPolicy.IsAmphibian(mob.BaseId, mob.NameId))
+                amphibians.Add((mob.GameObjectId, room));
+            else if (!_ctx.IsPullExcluded(mob) && EurekaCombatGate.Allows(_ctx, mob))
+                ordinaryRooms |= 1u << room;
+        }
+        foreach (var (id, room) in amphibians)
+            if (EurekaThreatPolicy.DeferAmphibian(room, ordinaryRooms))
+                _ctx.EurekaDeferredAmphibians.Add(id);
+    }
 
     private float ScoreEurekaMob(IBattleChara actor, float distance) =>
         _ctx.EurekaPace.Score(Service.LocalPlayer?.ClassJob.RowId ?? 0, actor.BaseId, Floor, distance,
@@ -59,8 +84,8 @@ internal sealed partial class FloorExplorationController
         {
             float seconds = (now-paceStarted)/1000f;
             RecordReplayEvent("eureka-kill-time",new {floor=Floor,id=paceTarget,baseId=paceType,
-                nameId=paceName, seconds, solo=paceSolo, next=preparedNext});
-            if (paceSolo) _ctx.EurekaPace.Observe(player.ClassJob.RowId,paceType,seconds);
+                nameId=paceName, seconds, solo=paceSolo, evasion=paceEvasion, next=preparedNext});
+            if (paceSolo && !paceEvasion) _ctx.EurekaPace.Observe(player.ClassJob.RowId,paceType,seconds);
             paceTarget = 0;
         }
         if (!_normalActivity.InCombat)
@@ -72,10 +97,13 @@ internal sealed partial class FloorExplorationController
         if (paceTarget != currentId)
         {
             paceTarget=currentId; paceStarted=now; paceType=current.BaseId; paceName=current.NameId;
+            paceEvasion=false;
             paceSolo=current.MaxHp>0 && current.CurrentHp>=current.MaxHp*.75f;
             preparedNext=0;
             nextPreview=0;
         }
+        if (!paceEvasion && Floor is >= 61 and <= 69)
+            paceEvasion = current.StatusList.Any(s => s.StatusId == EurekaThreatPolicy.EvasionUp);
         if (!phase.AllowNewTargets || phase.Offset != 14 || _ctx.Duty.PassageOpen || _normalActivity.PassageOpen ||
             _ctx.EurekaSinglePullFloor == Floor || _ctx.EurekaSecondaryPullTargetId != 0 ||
             NormalGraph == null || LastObservedRoomIndex < 0 || LastObservedRoomIndex >= 25) return;
@@ -85,6 +113,7 @@ internal sealed partial class FloorExplorationController
         if ((exploding || current.CurrentHp <= current.MaxHp * .2f) && now >= nextPreview)
         {
             nextPreview=now+500;
+            if (Floor is >= 61 and <= 69) RefreshEurekaRoomOrder();
             float best=float.PositiveInfinity;
             ulong next=0;
             foreach (var obj in Service.GameObjects)
@@ -93,7 +122,9 @@ internal sealed partial class FloorExplorationController
                     mob.IsCasting || mob.StatusFlags.HasFlag(StatusFlags.InCombat) ||
                     _ctx.IsCombatTargetSuppressed(mob.GameObjectId) || _ctx.IsPullExcluded(mob) ||
                     mob.StatusList.Any(s=>s.StatusId==EurekaCombatGate.DreadBeastAura) ||
-                    EurekaCombatGate.IsSecondaryPull(_ctx,mob)) continue;
+                    EurekaCombatGate.IsSecondaryPull(_ctx,mob) ||
+                    Floor is >= 61 and <= 69 && (_ctx.EurekaDeferredAmphibians.Contains(mob.GameObjectId) ||
+                        mob.StatusList.Any(s => s.StatusId == EurekaThreatPolicy.EvasionUp))) continue;
                 int room = RoomGraph.GetRoomIndexForPosition(centers,mob.Position);
                 if (room < 0 || room >= 25) continue;
                 int hops=NormalGraph.RoomDistances[LastObservedRoomIndex,room];

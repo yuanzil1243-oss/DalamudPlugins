@@ -14,6 +14,8 @@ internal sealed class LocalSpeedController : IDisposable
     private readonly NativeSpeedBackend backend;
     private readonly SpeedSession session = new();
     private bool requested;
+    private FloorIdentity? observedReward;
+    private long rewardCalls, rewardAdjusted;
 
     public LocalSpeedController(Configuration configuration,
         IClientState client, ICondition conditions, IObjectTable objects,
@@ -45,6 +47,7 @@ internal sealed class LocalSpeedController : IDisposable
             if (!requested || session.FaultLatched)
             {
                 backend.Release();
+                observedReward = null;
                 session.ResetContext();
                 return;
             }
@@ -58,6 +61,19 @@ internal sealed class LocalSpeedController : IDisposable
                 return;
             }
             backend.Publish(decision, context, now);
+            // Report counters once on departure, outside the native callbacks.
+            FloorIdentity? reward = context.Kind == FloorKind.Result && context.Identity.Dungeon is 1 or 3
+                ? context.Identity : null;
+            if (observedReward != reward)
+            {
+                if (observedReward is { } previous)
+                    log.Debug($"[NewFolder3.LocalSpeed] reward={previous} calls={backend.NativeCalls - rewardCalls} adjusted={backend.AdjustedNativeCalls - rewardAdjusted}");
+                observedReward = reward;
+                rewardCalls = backend.NativeCalls;
+                rewardAdjusted = backend.AdjustedNativeCalls;
+                if (reward != null)
+                    log.Debug($"[NewFolder3.LocalSpeed] reward={reward} source={context.Reason} multiplier={configuration.LocalSpeedMultiplier}");
+            }
         }
         catch (Exception error) { Fault(error.Message); }
     }
@@ -83,7 +99,7 @@ internal sealed class LocalSpeedController : IDisposable
             configuration.Save(configuration.Fsd);
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(session.Error ?? "勾選後，地宮普通層和最終獎勵層按設定倍率移動，起步即達設定速度（最大加速度）。\n不需啟動 FSD；Boss 層、出本或關閉時恢復。勿與其他移速工具同開。");
+            ImGui.SetTooltip(session.Error ?? "勾選後，地宮普通層、最終獎勵層和死宮／正統優雷卡結算休息區按設定倍率移動，起步即達設定速度（最大加速度）。\n不需啟動 FSD；Boss 戰、離開地宮區域或關閉時恢復。勿與其他移速工具同開。");
         ImGui.SameLine();
         float multiplier = configuration.LocalSpeedMultiplier;
         ImGui.SetNextItemWidth(150);

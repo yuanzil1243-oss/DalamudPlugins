@@ -53,14 +53,24 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Helpers
 
 			if (!FsdItemExecutor.IsItemReady(potionItemId))
 			{
-				_nextAttemptAtUtc = now.AddMilliseconds(500);
-				if (now >= _nextUnavailableLogAtUtc)
-				{
-					_nextUnavailableLogAtUtc = now.AddSeconds(5);
-                    var manager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
+                bool logUnavailable = now >= _nextUnavailableLogAtUtc;
+                bool checkWindow = false;
+#if NEWFOLDER3_U_MODULE
+                checkWindow = state is { IsInDuty: true, DungeonId: 3 };
+#endif
+                _nextAttemptAtUtc = now.AddMilliseconds(500);
+                if (!checkWindow && !logUnavailable) return;
+                var manager = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
+                uint? status = manager != null ? manager->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, potionItemId) : null;
+                bool offCooldown = manager != null && manager->IsActionOffCooldown(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, potionItemId);
+#if NEWFOLDER3_U_MODULE
+                if (checkWindow)
+                    _nextAttemptAtUtc = now.AddMilliseconds(DeepDungeon.Fsd.Core.EurekaOrthos.EurekaPace.PotionRecheck(status, offCooldown));
+#endif
+                if (logUnavailable)
+                {
+                    _nextUnavailableLogAtUtc = now.AddSeconds(5);
                     int? count = DeepDungeonLootTracker.TryGetItemCount(potionItemId, out int stock, out _) ? stock : null;
-                    uint? status = manager != null ? manager->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, potionItemId) : null;
-                    bool offCooldown = manager != null && manager->IsActionOffCooldown(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Item, potionItemId);
                     Service.Log.Debug($"[RecoveryPotion] Potion {potionItemId} is not ready for use; stock={count}; status={status}; nativeOffCooldown={offCooldown}");
 				}
 				return;

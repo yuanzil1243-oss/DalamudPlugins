@@ -8,7 +8,7 @@ public readonly record struct FloorIdentity(uint Territory, uint Dungeon, int Fl
 /// <summary>Host observation only. Unknown/transitioning data can never authorize speed.</summary>
 public readonly record struct SpeedContext(
     FloorIdentity Identity, bool Ready, bool InDuty, bool InDeepDungeon,
-    bool CanWalk, FloorKind Kind, string Reason, bool EmergencyFerocity = false);
+    bool CanWalk, FloorKind Kind, string Reason, bool EmergencyFerocity = false, bool RewardScene = false);
 
 public readonly record struct SpeedRequest(
     bool Enabled, bool RunActive, bool Paused, bool ExternalModifiersAcknowledged,
@@ -28,6 +28,13 @@ public static class SpeedPolicy
         value >= MinimumMultiplier && value <= MaximumMultiplier;
 
     public static bool IsEligibleFloor(in SpeedContext context) => context.Ready && context.CanWalk &&
+        (context.RewardScene
+            ? context.Kind == FloorKind.Result && context.Identity is
+                { Territory: 570, Dungeon: 1, Floor: 0 } or { Territory: 1124, Dungeon: 3, Floor: 0 } or
+                { Territory: 607, Dungeon: 1, Floor: 200 } or { Territory: 1108, Dungeon: 3, Floor: 100 }
+            : IsDutyFloor(context));
+
+    private static bool IsDutyFloor(in SpeedContext context) =>
         context.InDeepDungeon && context.InDuty &&
         (context.Kind is FloorKind.Normal or FloorKind.Result || IsFerocityFloor(context)) &&
         DeepDungeonFloors.TryRange(context.Identity.Territory, out uint expected, out int first, out int last) &&
@@ -46,7 +53,7 @@ public static class SpeedPolicy
         if (!ValidMultiplier(request.Multiplier)) return new(false, 1, "倍率无效，修正已撤销");
         if (!context.Ready || !context.CanWalk) return new(false, 1, context.Reason);
         if (!IsEligibleFloor(context))
-            return new(false, 1, "Boss／副本外／未知层：已撤销，等待普通层或最终奖励层");
+            return new(false, 1, "Boss／副本外／未知层：已撤销，等待普通层或奖励区");
         if (!contextStable && !context.EmergencyFerocity) return new(false, 1, "等待区域／楼层状态稳定 500ms");
         return new(request.Multiplier != 1, request.Multiplier,
             request.Multiplier != 1 ? "已授权目标倍率及直接起步；实际效果待游戏验证" : "1.00 倍：原生目标值，直接起步", true);
@@ -150,7 +157,7 @@ public sealed class ContextStability
         if (previous is not { } old || old.Identity != current.Identity ||
             old.Ready != current.Ready || old.CanWalk != current.CanWalk ||
             old.InDuty != current.InDuty || old.InDeepDungeon != current.InDeepDungeon ||
-            old.Kind != current.Kind || old.EmergencyFerocity != current.EmergencyFerocity)
+            old.Kind != current.Kind || old.RewardScene != current.RewardScene || old.EmergencyFerocity != current.EmergencyFerocity)
         {
             previous = current;
             stableSince = now;

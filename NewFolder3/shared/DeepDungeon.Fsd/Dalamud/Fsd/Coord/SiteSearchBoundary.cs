@@ -20,6 +20,9 @@ internal sealed unsafe class SiteSearchBoundary
     private readonly Func<FloorObjectEvidenceSnapshot?> _evidence;
     private readonly HashSet<int> _quotaSearchedRooms = new();
     private readonly HashSet<int> _quotaFailedRooms = new();
+#if NEWFOLDER3_U_MODULE
+    private int _lastQuotaRoom = -1;
+#endif
 
     public QuotaSearchResult NextQuotaSearchRoom(Vector3 playerPosition)
     {
@@ -38,9 +41,13 @@ internal sealed unsafe class SiteSearchBoundary
                 || RoomCenter(room) is not { } center
                 || !RoomGraph.TryBuildRoomRoute(dd, current, room, route)) continue;
             var distance = Vector3.DistanceSquared(playerPosition, center);
-            if (route.Count > bestHops || route.Count == bestHops && distance >= bestDistance) continue;
+            var hops = route.Count;
+#if NEWFOLDER3_U_MODULE
+            hops += DeepDungeon.Fsd.Core.EurekaOrthos.EurekaPace.RepeatPenalty(dd->DeepDungeonId, room, _lastQuotaRoom);
+#endif
+            if (hops > bestHops || hops == bestHops && distance >= bestDistance) continue;
             best = new(room, center);
-            bestHops = route.Count;
+            bestHops = hops;
             bestDistance = distance;
         }
         if (best == null)
@@ -55,6 +62,9 @@ internal sealed unsafe class SiteSearchBoundary
 
     public void CompleteQuotaSearchRoom(int roomIndex, bool reached)
     {
+#if NEWFOLDER3_U_MODULE
+        _lastQuotaRoom = roomIndex;
+#endif
         if (reached) _quotaSearchedRooms.Add(roomIndex);
         else _quotaFailedRooms.Add(roomIndex);
     }

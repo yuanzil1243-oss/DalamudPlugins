@@ -33,6 +33,13 @@ public sealed class EurekaFloorEscape
         return grid.CanTraverse(ToWorld(feet),ToWorld(goal)) && NavigationGrid.CanStopAt(grid,ToWorld(goal));
     }
 
+    // Stay off the casting channel while exposed, even when the solver returned a stationary min-hit plan.
+    public static bool ExposedToWinter(EncounterPlanningSnapshot? snapshot, Vector2 feet, DateTime now) =>
+        snapshot is { Territory: 1106, UsesDutyTerrain: true, BossOID: 0, BossDead: false } &&
+        snapshot.Hazards.Any(h => h is { ActionId: 33194, Kind: EncounterHazardKind.Impact } &&
+            h.Activation <= now.AddSeconds(6) && (h.ExpiresAt ?? h.Activation.AddMilliseconds(250)) >= now &&
+            EncounterHazardRules.Clearance(h, feet) < StopMargin);
+
     private const double ArrivalReserve = .25;
     private const float PreferredMargin = 3.4f;
     private const float StopMargin = .35f;
@@ -219,13 +226,14 @@ public sealed class EurekaFloorEscape
         // A 1m cover disk minus the planner margin and stop margin leaves
         // only 5cm of tolerance. Test the actual sample rather than relying on
         // a grid-cell center coinciding with it. Validate every route as usual.
-        if (snapshot.Territory == 1103 && future.Any(h => h.ActionId == 32452 && h.Shape is EurekaCoveredAOE))
+        uint coverAction = snapshot.Territory switch { 1103 => 32452u, 1106 => 33194u, _ => 0u };
+        if (coverAction != 0 && future.Any(h => h.ActionId == coverAction && h.Shape is EurekaCoveredAOE))
         {
             if (backup != null) return backup;
             if (Shortfall(q.Position) <= 0 && Build([], 0) is { } hold) return hold;
             var candidates = new List<Vector2>();
             foreach (var danger in future)
-                if (danger.ActionId == 32452 && danger.Shape is EurekaCoveredAOE cover)
+                if (danger.ActionId == coverAction && danger.Shape is EurekaCoveredAOE cover)
                     foreach (var stop in cover.VerifiedStops)
                     {
                         var pt = new Vector2(stop.X, stop.Z);

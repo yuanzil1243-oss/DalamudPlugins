@@ -85,6 +85,12 @@ internal static class EurekaOrdinaryChecks
         var banana = new EncounterContext();
         banana.Update(Frame(at, mob, Start(33195, 1.7f)));
         Check(banana.CaptureOrdinary()?.Hazards is [{ ActionId: 32680, Predicted: true }], "banana forecasts Chest Thump before the short cast");
+        var warning = banana.CaptureOrdinary()! with { UsesDutyTerrain = true };
+        Check(EurekaFloorEscape.ExposedToThump(warning, new(0,27), at) == 8 &&
+            EurekaFloorEscape.ExposedToThump(warning, new(0,36), at) == 8 &&
+            EurekaFloorEscape.ExposedToThump(warning, new(0,56), at) == 0 &&
+            EurekaFloorEscape.ExposedToThump(warning, new(0,27), at.AddSeconds(1)) == 0,
+            "U76 both lethal distances demand instant spells, stale and outside observations do not");
         banana.Update(Frame(at.AddSeconds(2), mob, Effect(33195)));
         Check(banana.CaptureOrdinary()?.Hazards.Single().Shape.Contains(new(0, 51.9f)) == true,
             "Chest Thump includes the caster hitbox");

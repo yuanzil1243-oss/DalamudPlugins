@@ -29,6 +29,9 @@ public sealed class EurekaRotationSession
     public long LastGcdAt { get; private set; }
     public int LoggedMp = -1;
     public uint RecentGcd(long now) => now - LastGcdAt is >= 0 and <= 3000 ? lastGcd : 0;
+    public long PullPendingUntil;
+    public bool CanRecover(long now, bool combat, bool boss, bool targeting) =>
+        !combat && !boss && !targeting && now >= PullPendingUntil;
     private long sent;
     private long areaAt;
     private ulong areaCenter;
@@ -46,6 +49,7 @@ public sealed class EurekaRotationSession
     public void Reset(int floor)
     {
         Floor = floor;
+        PullPendingUntil = 0;
         Pending = 0;
         PendingTarget = 0;
         lastGcd = 0;

@@ -55,10 +55,22 @@ internal static class EurekaRotationChecks
             First(idle with {IdleRecovery=true,AbilitySealed=true},fire)==0,"out of combat recovery");
         var state=new EurekaRotationSession();
         var nextPull=idle with { HasTarget=true, IdleRecovery=true, Moving=true, Mp=0, GcdLeft=1 };
-        Check(First(nextPull,fire)==149,"prepare immediately even with next pull selected");
+        Check(First(nextPull,fire)!=149,"no idle transpose with a selected target");
+        state.PullPendingUntil=3500;
+        Check(!state.CanRecover(2500,false,false,false) && !state.CanRecover(3600,false,false,true) &&
+            state.CanRecover(3600,false,false,false),"protect delayed engagement, release after timeout");
+        state.Reset(41);
+        Check(state.CanRecover(0,false,false,false),"floor reset clears pull guard");
+        var dotIce=ice with { Hearts=0, Thunderhead=true, Paradox=true };
+        Check(First(f with {Boss=true,HpRatio=.2f,DotSeconds=3},dotIce)==153 &&
+            First(f with {Boss=true,DotSeconds=4},dotIce)==3576 &&
+            First(f with {RecentGcd=153},dotIce)==3576 &&
+            First(f with {HpRatio=.7f},dotIce)==3576,"ice Thunder window, receipt and HP limits");
+        Check(First(f with {RecentGcd=3576},dotIce with {Hearts=3,Thunderhead=false})==25797,
+            "preserve ice Paradox after refresh");
         Check(First(nextPull,ice with {Ice=1,Hearts=0})==16506,"Umbral Soul before a queued pull");
-        Check(First(nextPull with {AbilitySealed=true},ice with {Hearts=1})==16506,
-            "ability seal permits Umbral Soul");
+        Check(First(nextPull with {AbilitySealed=true},ice with {Hearts=1})==3576,
+            "selected target proceeds to Blizzard IV even with abilities sealed");
         Check(!blm.Choose(nextPull with {AbilitySealed=true},fire).Any(s=>s.Id==149) &&
               !blm.Choose(nextPull with {InCombat=true},fire).Any(s=>s.Id==149) &&
               !blm.Choose(nextPull with {Boss=true},fire).Any(s=>s.Id==149),"no unsafe recovery");

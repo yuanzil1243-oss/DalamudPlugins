@@ -113,17 +113,23 @@ internal partial class FsdEngine
             ctx.CombatAssist.AttackDecisionAt == Service.Framework.LastUpdateUTC && id != 0 &&
             selected is { IsDead:false, IsTargetable:true, CurrentHp:>0, MaxHp:>0, Address:not 0 } &&
             selected.GameObjectId == id && !ctx.IsCombatTargetSuppressed(id);
-        bool recover = !combat && !boss;
+        bool recover = state.CanRecover(now, combat, boss, hasTarget ||
+            id != 0 && selected?.GameObjectId == id && !selected.IsDead && selected.CurrentHp > 0 ||
+            ctx.ClearingTargetId is > 0 && EnemyChaseHelper.IsAggroedToPlayer(ctx.ClearingTargetId.Value));
         if (state.Waiting(now,player.IsCasting || manager->ActionQueued) || manager->AnimationLock > .05f) return;
         if (hasTarget && !boss && !EnemyChaseHelper.IsAggroedToPlayer(id) &&
             (!phase.AllowNewTargets || !ctx.IsNewCombatTargetAllowed(selected!))) hasTarget = false;
         if (!hasTarget && !recover) return;
-        bool moving = UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
+        // A stationary min-hit plan must not restart a hard cast. Keep all real instants.
+        bool avoidingThump = ctx.Duty.Floor is >= 71 and <= 79 &&
+            EurekaFloorEscape.ExposedToThump(ctx.Encounters.Read().Encounter,
+                new(player.Position.X,player.Position.Z), DateTime.UtcNow) != 0;
+        bool moving = avoidingThump || UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
             (motion.Speed > .1f || motion.HasInput);
         bool sealedAbilities = !boss && (dd->DeepDungeonBanId == 6 || player.StatusList.Any(s=>s.StatusId==1092));
         bool area = false;
         IBattleChara? extra = null;
-        if (hasTarget && combat && !boss && state.Fresh(now,id) && phase.AllowNewTargets &&
+        if (!avoidingThump && hasTarget && combat && !boss && state.Fresh(now,id) && phase.AllowNewTargets &&
             ctx.Duty.Floor < 40 && player.CurrentHp == player.MaxHp && Service.PartyList.Length <= 1 &&
             !ctx.Duty.PassageOpen && !UserMovementInput.IsActive && dd->DeepDungeonDangerId == 0 &&
             Math.Abs(CombatPositionNavigation.CurrentYOffset-14) <= .1f &&
@@ -224,6 +230,7 @@ internal partial class FsdEngine
         var state=ctx.EurekaRotation;
         if (accepted)
         {
+            if (spell.Aim != EurekaAim.Self) state.PullPendingUntil = now + 3500;
             bool iceParadox = false;
             if (adjusted is 154 or 3576 or 152 or 149 or 16506 or 25797)
             {

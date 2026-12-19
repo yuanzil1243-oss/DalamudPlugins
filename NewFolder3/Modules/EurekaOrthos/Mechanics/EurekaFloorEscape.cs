@@ -34,6 +34,17 @@ public sealed class EurekaFloorEscape
     }
 
     // Stay off the casting channel while exposed, even when the solver returned a stationary min-hit plan.
+    public static ulong ExposedToThump(EncounterPlanningSnapshot? snapshot, Vector2 feet, DateTime now)
+    {
+        if (snapshot is not { Territory: 1106, UsesDutyTerrain: true, BossOID: 0, BossDead: false } ||
+            now - snapshot.CapturedAt > TimeSpan.FromMilliseconds(500)) return 0;
+        foreach (var h in snapshot.Hazards)
+            if (h is { ActionId: 32680, Kind: EncounterHazardKind.Impact } &&
+                (h.ExpiresAt ?? h.Activation.AddMilliseconds(250)) >= now &&
+                EncounterHazardRules.Clearance(h, feet) < StopMargin) return h.SourceId;
+        return 0;
+    }
+
     public static bool ExposedToWinter(EncounterPlanningSnapshot? snapshot, Vector2 feet, DateTime now) =>
         snapshot is { Territory: 1106, UsesDutyTerrain: true, BossOID: 0, BossDead: false } &&
         snapshot.Hazards.Any(h => h is { ActionId: 33194, Kind: EncounterHazardKind.Impact } &&
@@ -226,14 +237,14 @@ public sealed class EurekaFloorEscape
         // A 1m cover disk minus the planner margin and stop margin leaves
         // only 5cm of tolerance. Test the actual sample rather than relying on
         // a grid-cell center coinciding with it. Validate every route as usual.
-        uint coverAction = snapshot.Territory switch { 1103 => 32452u, 1106 => 33194u, _ => 0u };
-        if (coverAction != 0 && future.Any(h => h.ActionId == coverAction && h.Shape is EurekaCoveredAOE))
+        bool CoverAction(uint action) => (snapshot.Territory, action) is (1103, 32452) or (1106, 33194 or 32680);
+        if (future.Any(h => CoverAction(h.ActionId) && h.Shape is EurekaCoveredAOE))
         {
             if (backup != null) return backup;
             if (Shortfall(q.Position) <= 0 && Build([], 0) is { } hold) return hold;
             var candidates = new List<Vector2>();
             foreach (var danger in future)
-                if (danger.ActionId == coverAction && danger.Shape is EurekaCoveredAOE cover)
+                if (CoverAction(danger.ActionId) && danger.Shape is EurekaCoveredAOE cover)
                     foreach (var stop in cover.VerifiedStops)
                     {
                         var pt = new Vector2(stop.X, stop.Z);

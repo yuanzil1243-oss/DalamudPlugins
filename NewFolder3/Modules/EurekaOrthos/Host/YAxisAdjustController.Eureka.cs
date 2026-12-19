@@ -80,8 +80,5 @@ internal sealed unsafe partial class YAxisAdjustController
             catch (Exception error) { eurekaExportNotice = "导出失败：" + error.Message; }
         }
         if (eurekaExportNotice != null) ImGui.TextWrapped(eurekaExportNotice);
-        ImGui.TextWrapped("31–100层由U宫模块决定自动或手动。暂停、保留存档与循环统一使用上方所选模式设置。");
-        ImGui.Separator();
-        ImGui.TextWrapped("通用移速、最大加速度、防踢、强制移动、GCD保护和输出预设沿用扩展壳，请在说明页设置。地图按地宫隔离。普通层的-7开箱和+14战斗需实测。");
     }
 }

@@ -221,7 +221,7 @@ internal sealed partial class NavigationSurface : INavSurface, IDisposable
         if (map is NavBitmap bitmap && !bitmap.ContainsWorld(playerPos)) map = null;
 #if NEWFOLDER3_U_MODULE
         map ??= _eurekaLocalTerrain?.Invoke();
-        bool chaseDetour = PrepareEurekaChase(now, playerPos, snap, ref map, region, out var waypoint);
+        bool chaseDetour = PrepareEurekaChase(now, playerPos, dest, snap, ref map, region, out var waypoint);
         if (chaseDetour)
         {
             dest = waypoint;
@@ -343,6 +343,11 @@ internal sealed partial class NavigationSurface : INavSurface, IDisposable
         { _nextReplan = now; Diag(now, _route.ReplanAtEnd ? "escape-prefix-ended" : "game-driven-handoff"); return NavigationState.Moving; }
         if (command.Correction is { } corrected)
         {
+#if NEWFOLDER3_U_MODULE
+            if (region != null && region == _attackRegion && !chaseDetour && !floorAvoiding &&
+                Vector2.DistanceSquared(corrected, new(playerPos.X,playerPos.Z)) < .25f)
+                NoteEurekaCorrection(region.TargetId, now);
+#endif
             _observation.CorrectPosition(corrected);
             _record("coord-endpoint-correction", new { planId = _adoptedPlanId,
                 fromX = playerPos.X, fromZ = playerPos.Z, toX = corrected.X, toZ = corrected.Y });

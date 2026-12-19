@@ -33,7 +33,7 @@ internal sealed class EurekaWallCoverSampler
         {
             uint action = CoverAction(actor.Cast!.ActionId);
             bool detailed = (frame.Territory, action, actor.OID, actor.NameID) is
-                (1103, 32452, 15866, 12158) or (1106, 33194, 15947, 12209);
+                (1103, 32452, 15866, 12158) or (1106, 33194, 15947, 12209) or (1106, 32680, 15954, 12203);
             if (!refresh && covers.TryGetValue(actor.EntityId, out var cached) &&
                 (!detailed || cached.CasterPosition == actor.Position)) continue;
             float reach = EurekaOrdinaryMechanics.CoverRange(action)!.Value + 12;

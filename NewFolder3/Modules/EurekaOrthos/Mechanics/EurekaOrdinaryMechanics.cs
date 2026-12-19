@@ -111,7 +111,7 @@ public sealed class EurekaOrdinaryMechanics
         if (IdleCast(context, actor, cast.Action) is { } idle)
         {
             pending.Remove(cast.Caster);
-            if (!actor.InCombat)
+            if (!actor.InCombat || cast.Action == 32680 && actor.Cast?.ActionId == 32680)
             {
                 if (idle.FollowupDelay > 0)
                     ForecastIdleCast(cast.Caster, idle, cast.Finish);
@@ -241,7 +241,8 @@ public sealed class EurekaOrdinaryMechanics
             trigger.AddSeconds(cast.FollowupDelay + 3), true);
 
     internal static bool IgnoreImpact(EncounterContext context, EncounterCast cast) => Supports(context) &&
-        context.Actor(cast.Caster) is { InCombat: true } actor && IdleCast(context, actor, cast.Action) != null;
+        context.Actor(cast.Caster) is { InCombat: true } actor && IdleCast(context, actor, cast.Action) != null &&
+        !(cast.Action == 32680 && actor.Cast?.ActionId == 32680);
 
     private static bool IsGelatoExplosion(EncounterContext context, uint action, MechanicActorSnapshot? actor) =>
         action == GelatoExplosion && context.Frame is { Territory: 1103, ContentFinderConditionId: 901 } &&
@@ -275,6 +276,9 @@ public sealed class EurekaOrdinaryMechanics
         if (!Supports(context) || CoverRange(hazard.ActionId) == null) return hazard;
         var cover = context.Frame.EurekaWallCover.FirstOrDefault(c => c.Source == hazard.SourceId && c.Action == hazard.ActionId);
         if (cover == null) return hazard;
+        if (hazard.ActionId == 32680 && (context.Actor(hazard.SourceId) is not
+            { OID: 15954, NameID: 12203, IsDead: false } ape || cover.CasterPosition != ape.Position ||
+            cover.Stops.Length == 0)) return hazard;
         if (hazard.ActionId == 33194 && context.Frame.Territory == 1106 &&
             (context.Actor(hazard.SourceId) is not { OID: 15947, NameID: 12209, IsDead: false } kargas ||
             cover.CasterPosition != kargas.Position || cover.Stops.Length == 0)) return hazard;

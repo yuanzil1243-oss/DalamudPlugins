@@ -18,6 +18,15 @@ internal sealed class EurekaIdleCastEmergency
     private long nextAttempt;
     private ulong voltageTarget;
     private float voltageElapsed;
+    // Navigation and dispatch run on the same framework thread. Expire on a missed update.
+    [ThreadStatic] private static ulong trappedBy;
+    [ThreadStatic] private static long trappedAt;
+    internal static void ReportThump(ulong source, bool noEscape)
+    {
+        trappedBy = noEscape ? source : 0;
+        trappedAt = Environment.TickCount64;
+    }
+
     private ulong awaiting;
     private long acceptedAt;
     private int lastFloor;
@@ -99,11 +108,14 @@ internal sealed class EurekaIdleCastEmergency
             bool inCombat = target.StatusFlags.HasFlag(global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags.InCombat);
             if (!target.IsCasting || EurekaIdleCastPolicy.Recognize(territory, target.BaseId, target.NameId,
                 target.CastActionId, target.HitboxRadius) is not { } threat ||
+                !(target.NameId == 12203 && !inCombat && trappedBy == target.GameObjectId) &&
                 !EurekaIdleCastPolicy.NeedsEmergencyPull(duty.DungeonId, territory,
                 duty.Floor, target.BaseId, target.NameId, inCombat, target.CastActionId,
                 target.TotalCastTime - target.CurrentCastTime + .3f,
                 Vector2.Distance(new(player.Position.X, player.Position.Z), new(target.Position.X, target.Position.Z)),
                 target.HitboxRadius, speed, overlappingRoars)) continue;
+            if (target.NameId == 12203 && (inCombat || trappedBy != target.GameObjectId || now - trappedAt > 150 ||
+                monsters.Any(m => m.NameId == 12203 && Runtime.Floor.EnemyChaseHelper.IsAggroedToPlayer(m.GameObjectId)))) continue;
             if (attempts.TryGetValue(target.GameObjectId, out var previous) && previous.Action == target.CastActionId &&
                 target.CurrentCastTime >= previous.Elapsed - .1f) continue;
             var snapshot = context.Encounters.Read().LocalHazards;
@@ -112,7 +124,7 @@ internal sealed class EurekaIdleCastEmergency
                     h.Shape.Distance(new(player.Position.X, player.Position.Z)) > .75f)) continue;
             if (context.IsCombatTargetSuppressed(target.GameObjectId) ||
                 !EurekaRangedPullRuntime.Allows(context, target)) continue;
-            if (player.ClassJob.RowId == 25 && CombatPositionNavigation.CheckAttack(player.Position, target.Position, 25).Allowed)
+            if (target.NameId != 12203 && player.ClassJob.RowId == 25 && CombatPositionNavigation.CheckAttack(player.Position, target.Position, 25).Allowed)
                 context.EurekaRotation.EmergencyUntil = now + 120;
             if (!EurekaDreadFinisher.TryChoose(target, out uint action, out float range, idleEmergency: true) ||
                 !CombatPositionNavigation.CheckAttack(player.Position, target.Position, range).Allowed) continue;

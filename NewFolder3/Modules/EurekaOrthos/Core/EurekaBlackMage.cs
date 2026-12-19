@@ -23,7 +23,7 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
             (g.Firestarter || paradox || justUsedFireParadox || f.AwaitingFireProc);
         // Out-of-combat preparation is self-only. A corpse or a preselected next
         // target must not suppress it. Unavailable abilities fall through to the pull.
-        if (!f.InCombat && !f.Boss && f.IdleRecovery)
+        if (!f.HasTarget && !f.InCombat && !f.Boss && f.IdleRecovery)
         {
             if (g.Fire > 0 && !finishingShift && !f.AbilitySealed) yield return new(Transpose,EurekaAim.Self,true);
             if (g.Ice > 0 && (g.Ice < 3 || g.Hearts < 3 || f.Mp < f.MaxMp))
@@ -45,6 +45,10 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
             if (g.Firestarter || justUsedFireParadox || f.AwaitingFireProc || paradox && f.Mp >= 1600)
                 yield break;
         }
+        // Refresh on entering ice, before the dedicated B4 / Paradox branches.
+        // A missing or unusable Thunder must leave the normal ice sequence available.
+        bool iceDot = dot && !area && g.Ice == 3 && f.Level >= 90;
+        if (iceDot && f.RecentGcd != Thunder3) yield return new(Thunder3, InstantOnly:true);
         if (!area && f.Level >= 90 && g.Ice == 3 && g.Hearts >= 3)
         {
             // Only offer the ice GCD. A second candidate would let the dispatcher
@@ -91,12 +95,13 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         if (g.Ice is 1 or 2)
         {
             if (g.Instant) yield return new(Blizzard3, InstantOnly:true);
-            yield return new(UmbralSoul,EurekaAim.Self);
+            if (!f.InCombat && f.Mp >= 800) yield return new(Blizzard3);
+            else yield return new(UmbralSoul,EurekaAim.Self);
             yield break;
         }
         if (canWeave && f.Level >= 86 && g.Polyglot < 2 && g.Fire+g.Ice > 0 && f.GcdLeft >= .75f)
             yield return new(Amplifier,EurekaAim.Self,true);
-        if (dot) yield return area ? new(Thunder4,EurekaAim.Area) : new(Thunder3);
+        if (dot && !iceDot) yield return area ? new(Thunder4,EurekaAim.Area) : new(Thunder3);
         if (g.Polyglot >= 2 || g.Polyglot > 0 && (instantNeeded || f.HpRatio < .16f))
             yield return poly;
         if (instantNeeded)

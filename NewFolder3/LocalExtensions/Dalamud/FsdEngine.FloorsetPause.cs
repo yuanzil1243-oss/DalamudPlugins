@@ -78,12 +78,16 @@ internal partial class FsdEngine
             if (ImGui.Button("解除續跑鎖定（保留存檔）##localReleasePause")) ReleaseLocalPauseLock();
             ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("副本外可用。保留遊戲存檔，解除原任務鎖定後可改選其他模式或存檔。");
+                ImGui.SetTooltip("副本外可跨角色解除。只歸檔原任務的續跑紀錄，保留遊戲存檔。繼續原任務須切回原角色。");
         }
     }
 
     private void DrawLocalPauseStatus()
     {
+        ulong owner = _localPauseCheckpoint?.Character ?? _checkpoint?.Character ?? 0;
+        ulong current = Service.PlayerState.ContentId;
+        if (!IsRunActive && current != 0 && owner != 0 && owner != current)
+            ImGui.TextWrapped("目前角色與暫停任務的角色不同。可在副本外解除續跑鎖定並保留存檔，或切回原角色繼續。");
         if (_localPauseCheckpoint is { } checkpoint)
             ImGui.TextWrapped($"本組暫停紀錄 · {checkpoint.Plan.DisplayName} · " +
                 (checkpoint.Kind == FloorsetResumeKind.SwitchSlot ? $"繼續時核對存檔 {checkpoint.Slot!.Value.Index + 1}" :
@@ -162,7 +166,7 @@ internal partial class FsdEngine
     {
         if (_localPauseCheckpoint is not { } checkpoint || !checkpoint.IsValid())
             return new(false, _localPauseIssue ?? "暫停紀錄不可用，可在副本外解除續跑鎖定。");
-        if (!CanReleasePauseLock(out string error)) return new(false, error);
+        if (!CanReleasePauseLock(out string error, resuming: true)) return new(false, error);
         if (_checkpoint != null) return new(false, "同時存在兩份暫停任務，請先解除續跑鎖定並重新選檔。");
         if (Service.LocalPlayer?.ClassJob.RowId != checkpoint.Job)
             return new(false, "請切回暫停時的職業再繼續。");
@@ -213,7 +217,7 @@ internal partial class FsdEngine
         { Service.Log.Error(ex, "[LocalExtensions.FloorsetPause] Consume failed"); return "無法歸檔續跑紀錄，FSD 已停止。"; }
     }
 
-    private bool CanReleasePauseLock(out string error)
+    private bool CanReleasePauseLock(out string error, bool resuming = false)
     {
         error = "請在副本外、載入完成且所有 FSD／入場／退本／刪檔操作停止後再操作。";
         if (IsRunActive || _ddHost?.AssistModeActive == true || _currentInDeepDungeon || _dutyState?.IsInDuty == true ||
@@ -221,8 +225,8 @@ internal partial class FsdEngine
             Service.LocalPlayer is not { IsDead: false } || _bridgeLeaveDutyContext != null ||
             _bridgeDeleteSaveContext != null || _bridgeDeleteSaveFlow != null) return false;
         ulong expected = _localPauseCheckpoint?.Character ?? _checkpoint?.Character ?? 0;
-        if (expected != 0 && Service.PlayerState.ContentId != expected)
-        { error = "請使用暫停任務時的角色操作。"; return false; }
+        if (!FloorsetPausePolicy.AllowsCharacter(Service.PlayerState.ContentId, expected, resuming))
+        { error = resuming ? "請切回暫停時的角色繼續，或在副本外解除續跑鎖定。" : "請等待角色載入完成。"; return false; }
         error = string.Empty;
         return true;
     }

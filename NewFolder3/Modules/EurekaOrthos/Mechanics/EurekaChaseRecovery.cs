@@ -5,7 +5,7 @@ namespace MasterPlayer.MechanicRuntime;
 // Track the blocked position, not the mob. Changing targets may reuse the same corridor.
 public sealed class EurekaChaseRecovery
 {
-    private static readonly double[] Thresholds = [2, 4, 7, 12, 20, 30];
+    private static readonly double[] Thresholds = [2, 4, 6, 10, 20, 30];
     private INavigationGrid? terrain;
     private long generation;
     private DateTime last, lastDrive, until, unblock;

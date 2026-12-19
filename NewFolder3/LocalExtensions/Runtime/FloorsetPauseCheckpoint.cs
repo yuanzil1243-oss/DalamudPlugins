@@ -45,6 +45,9 @@ public sealed record FloorsetPauseCheckpoint(ulong Character, uint Job, FarmingP
 
 public static class FloorsetPausePolicy
 {
+    public static bool AllowsCharacter(ulong current, ulong owner, bool resuming) =>
+        current != 0 && (!resuming || current == owner);
+
     public static bool Supports(FarmingPlan plan)
     {
         if (!Enum.IsDefined(plan.Mode) || !Enum.IsDefined(plan.SaveUse) || !ExtensionDungeonCatalog.SupportsPlan(plan) ||

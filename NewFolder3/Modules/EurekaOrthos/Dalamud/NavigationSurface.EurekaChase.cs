@@ -1,4 +1,5 @@
 using System.Numerics;
+using DeepDungeon.Fsd.Dalamud.Movement;
 using DeepDungeon.Fsd.Core.EurekaOrthos;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using MasterPlayer.MechanicRuntime;
@@ -10,8 +11,20 @@ internal sealed partial class NavigationSurface
     private readonly EurekaChaseRecovery chaseRecovery = new();
     private long chaseWrites;
     private bool chasingWaypoint;
+    internal Action<ulong>? OnEurekaStall { get; init; }
+    private ulong correctedTarget;
+    private DateTime correctionAt;
+    private int corrections;
 
-    private unsafe bool PrepareEurekaChase(DateTime now, Vector3 player, EncounterPlanningSnapshot? snap,
+    private void NoteEurekaCorrection(ulong id, DateTime now)
+    {
+        if (correctedTarget != id || (now-correctionAt).TotalSeconds > .25) corrections = 0;
+        correctedTarget = id;
+        correctionAt = now;
+        corrections++;
+    }
+
+    private unsafe bool PrepareEurekaChase(DateTime now, Vector3 player, Vector3 target, EncounterPlanningSnapshot? snap,
         ref INavigationGrid? map, NavigationRegionGoal? region, out Vector3 waypoint)
     {
         waypoint = default;
@@ -33,15 +46,20 @@ internal sealed partial class NavigationSurface
         {
             bool driving = wrote && _direct.Enabled && _nativeAppliedInput.LengthSquared() > .01f &&
                 (now-_nativeWriteAtUtc).TotalSeconds is >= 0 and < .25;
+            bool micro = corrections >= 3 && correctedTarget == region!.TargetId &&
+                (now-correctionAt).TotalSeconds is >= 0 and < .25 && !UserMovementInput.IsActive;
             change = chaseRecovery.Update(map!,frame.Generation,now,_observed.Position,
-                new(_nativeWriteDestination.X,_nativeWriteDestination.Z),driving);
+                micro ? new(target.X,target.Z) : new(_nativeWriteDestination.X,_nativeWriteDestination.Z),
+                driving || micro);
+            if (change == "avoid-segment" && correctedTarget == region!.TargetId && corrections >= 3 &&
+                (now-correctionAt).TotalSeconds < .75) OnEurekaStall?.Invoke(region.TargetId);
             map = chaseRecovery.Grid;
             if (change != null)
                 _record("eureka-chase-recovery",new { floor = frame.Floor, step = change,
                     target = region!.TargetId, x = player.X, z = player.Z,
                     nextX = chaseRecovery.Waypoint?.X, nextZ = chaseRecovery.Waypoint?.Y });
         }
-        else chaseRecovery.Reset();
+        else { chaseRecovery.Reset(); corrections = 0; }
 
         bool detour = chaseRecovery.Waypoint.HasValue;
         if (change != null || detour != chasingWaypoint)

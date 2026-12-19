@@ -15,6 +15,13 @@ internal static class ModeContinuationTests
     {
         int count = 0;
         void Check(string name, Action test) { test(); count++; Console.WriteLine("  ok  mode-continuation-" + name); }
+        Check("release-across-characters-resume-only-owner", () =>
+        {
+            Assert(FloorsetPausePolicy.AllowsCharacter(456,123,false));
+            Assert(!FloorsetPausePolicy.AllowsCharacter(456,123,true));
+            Assert(FloorsetPausePolicy.AllowsCharacter(123,123,true));
+            Assert(!FloorsetPausePolicy.AllowsCharacter(0,123,false));
+        });
         Check("retained-two-distinct-slots-and-second-save-routing", () =>
         {
             var settings = Settings(4, "free");

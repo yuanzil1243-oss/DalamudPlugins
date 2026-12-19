@@ -203,7 +203,17 @@ bool primaryOwnsOperation = true)
         _scopeDd = dd;
         _coordPipeline ??= new CoordPipeline(RecordReplayEvent);
         _navigation ??= new Coord.NavigationSurface(() => _navBitmap, RecordReplayEvent, ReadNavigationSnapshot)
-        { AttackSuspended = () => _coordRecoveryController?.Suspend() };
+        {
+#if NEWFOLDER3_U_MODULE
+            OnEurekaStall = id =>
+            {
+                if (DungeonId == 3 && !Service.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] &&
+                    EnemyChaseHelper.ReadAggro(id) == false)
+                    _ctx.SuppressCombatTarget(id, TimeSpan.FromSeconds(10));
+            },
+#endif
+            AttackSuspended = () => _coordRecoveryController?.Suspend()
+        };
         // Rebuild floor terrain and coverage once per floor. All movement
         // uses the same navigator, irrespective of the selected task.
         var mapKey = dd == null ? null : FloorMapKey.For(dd);

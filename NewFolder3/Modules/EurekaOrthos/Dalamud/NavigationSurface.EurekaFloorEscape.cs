@@ -31,7 +31,14 @@ internal sealed partial class NavigationSurface
             if (EurekaFloorEscape.CanAdvance(snapshot,request.Map,request.Position,leg,request.Now))
                 active = false;
         }
-        if (active && EurekaFloorEscape.ExposedToWinter(snapshot, request.Position, request.Now) &&
+        ulong thump = EurekaFloorEscape.ExposedToThump(snapshot, request.Position, request.Now);
+        if (thump != 0)
+        {
+            bool noEscape = active && _route is { PredictedHits: > 0 } &&
+                _routeSnapshot?.Hazards.Any(h => h.SourceId == thump && h.ActionId == 32680) == true;
+            EurekaIdleCastEmergency.ReportThump(thump, noEscape);
+        }
+        if (active && (thump != 0 || EurekaFloorEscape.ExposedToWinter(snapshot, request.Position, request.Now)) &&
             allowCastCancel && !UserMovementInput.IsActive)
             PrioritizeEurekaMovement(request.Now);
         if (active != eurekaFloorAvoiding)

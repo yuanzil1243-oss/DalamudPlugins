@@ -23,7 +23,9 @@ internal static unsafe class EurekaDreadFinisher
             target.Address == 0 || ActionManager.Instance() == null) return false;
         var manager = ActionManager.Instance();
         ulong readinessTarget = requireInRange ? target.GameObjectId : 0xE0000000UL;
-        foreach (uint requested in idleEmergency ? IdleCandidates(player.ClassJob.RowId) : Candidates(player.ClassJob.RowId))
+        uint[] candidates = idleEmergency && player.ClassJob.RowId == 25 && target.NameId == 12203
+            ? [16507, 25797, 152, 154, 141, 142] : idleEmergency ? IdleCandidates(player.ClassJob.RowId) : Candidates(player.ClassJob.RowId);
+        foreach (uint requested in candidates)
         {
             uint adjusted = manager->GetAdjustedActionId(requested);
             var row = Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>()?.GetRowOrDefault(adjusted);

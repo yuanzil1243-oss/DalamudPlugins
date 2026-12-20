@@ -43,7 +43,7 @@ internal static class EurekaJobs
         return true;
     }
 
-    private static readonly IEurekaJobAdapter[] Available = [new BlackMageAdapter()];
+    private static readonly IEurekaJobAdapter[] Available = [new BlackMageAdapter(), new MachinistAdapter()];
     internal static IEurekaJobAdapter? For(uint job, int level)
     {
         foreach (var adapter in Available)
@@ -65,6 +65,32 @@ internal sealed class BlackMageAdapter : IEurekaJobAdapter
         bool Has(uint id) => player.StatusList.Any(s => s.StatusId == id);
         return policy.Choose(frame,new(gauge.AstralFireStacks,gauge.UmbralIceStacks,
             gauge.UmbralHearts,gauge.PolyglotStacks,gauge.IsParadoxActive,
-            Has(165),Has(3870),Has(167) || Has(1211)));
+            Has(165),Has(3870),Has(167) || Has(1211),gauge.AstralSoulStacks));
+    }
+}
+
+internal sealed class MachinistAdapter : IEurekaJobAdapter
+{
+    private readonly Machinist policy = new();
+    public uint Job => policy.Job;
+    public bool Supports(int level) => policy.Supports(level);
+    public uint DotStatus(bool area) => 0;
+    public uint AdditionalPull => 0;
+    public unsafe IEnumerable<EurekaSpell> Choose(EurekaCombatFrame frame, IBattleChara player)
+    {
+        if (!frame.HasTarget) return [];
+        var gauge = Service.JobGauges.Get<MCHGauge>();
+        var am = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.Instance();
+        if (am == null) return [];
+        bool Has(uint id) => player.StatusList.Any(s => s.StatusId == id);
+        bool Ready(uint id, ulong target) => am->GetAdjustedActionId(id) == id &&
+            am->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action,id,target) == Service.ActionStatus_Ready;
+        ulong enemy = Service.TargetManager.Target?.GameObjectId ?? 0;
+        return policy.Choose(frame,new(gauge.Heat,gauge.Battery,gauge.IsOverheated,gauge.IsRobotActive,
+            Has(3864),Has(3865),Has(3866),Has(851),am->Combo.Timer > 0 ? am->Combo.Action : 0,
+            Ready(17209,player.GameObjectId),frame.Level >= 45 && Ready(2878,enemy),
+            Has(3865) || frame.Level >= 58 && am->GetCurrentCharges(16498) > 0 ||
+            frame.Level >= 76 && am->GetCurrentCharges(16500) > 0 ||
+            frame.Level >= 90 && am->GetCurrentCharges(25788) > 0));
     }
 }

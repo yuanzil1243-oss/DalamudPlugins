@@ -19,10 +19,11 @@ internal partial class FsdEngine
 {
     private readonly FsdRotationSettings builtinSettings = new() { Provider = FsdRotationProvider.EurekaBuiltIn };
     private bool builtinEnabled;
-    private bool EurekaRotationScope => IsRunActive && _ddHost?.Context?.FarmingPlan is { } plan
-        ? plan.DungeonId == 3
-        : _configuration.Farming is { DungeonId: 3 };
-    private bool UseEurekaRotation => EurekaRotationScope && _configuration.Rotation.EurekaBuiltIn;
+    private uint RotationDungeon => IsRunActive && _ddHost?.Context?.FarmingPlan is { } plan
+        ? plan.DungeonId : _configuration.Farming.DungeonId;
+    private bool EurekaRotationScope => RotationDungeon is >= 1 and <= 4;
+    private bool UseEurekaRotation => _configuration.Rotation.UseBuiltIn(RotationDungeon,false);
+    private int RotationLevel(int level) => Math.Min(level,RotationDungeon switch { 1 => 60, 2 => 70, 3 => 90, _ => 100 });
 
     private bool SetBuiltInEnabled(bool enabled)
     {
@@ -31,13 +32,13 @@ internal partial class FsdEngine
         return true;
     }
 
-    private static bool ValidateEurekaRotation(out string error)
+    private bool ValidateEurekaRotation(out string error)
     {
         var pc = Service.LocalPlayer;
         // A higher-level character is synced upon entry.
-        if (pc == null || EurekaJobs.For(pc.ClassJob.RowId, Math.Min(90,(int)pc.Level)) == null)
+        if (pc == null || EurekaJobs.For(pc.ClassJob.RowId, RotationLevel(pc.Level)) == null)
         {
-            error = "内置地宫循环（实验）目前仅支持 81–90 级黑魔法师。";
+            error = "内置地宫循环（实验）支持四宫机工士、U 宫和妖宫黑魔法师。";
             return false;
         }
         return EurekaJobs.CheckExternal(static name =>
@@ -53,11 +54,11 @@ internal partial class FsdEngine
         if (_ddHost?.Context is not { } ctx || !builtinEnabled || !_rotationControl.DesiredEnabled ||
             !ctx.EntryReadyForDuty || ctx.StatusIsError || ctx.AttemptAborted || ctx.DutyFailureObserved ||
             ctx.CancellationSource.IsCancellationRequested || ctx.DutyCompletionObserved ||
-            ctx.FarmingPlan is not { DungeonId:3 } ||
-            ctx.Duty is not { DungeonId:3, IsInDuty:true, IsTransitioning:false, StateReadFailed:false } ||
+            ctx.FarmingPlan == null || ctx.Duty.DungeonId != RotationDungeon ||
+            ctx.Duty is not { IsInDuty:true, IsTransitioning:false, StateReadFailed:false } ||
             !_currentDeepDungeonState.IsValid || _currentDeepDungeonState.IsTransitioning ||
-            _currentDeepDungeonState.Floor != ctx.Duty.Floor || !EurekaRuntime.Enabled ||
-            ctx.Duty.Floor is 0 or >=100 || HoldingForClone || ctx.CloneOutputStopped ||
+            _currentDeepDungeonState.Floor != ctx.Duty.Floor || RotationDungeon == 3 && !EurekaRuntime.Enabled ||
+            ctx.Duty.Floor == 0 || ctx.Duty.Floor >= (RotationDungeon == 1 ? 200 : 100) || HoldingForClone || ctx.CloneOutputStopped ||
             EurekaGazePolicy.Holds(ctx) || EvadingWinter() || MechanicExecutionState.ActionsBlocked ||
             Service.LocalPlayer is not { IsDead:false, Address:not 0 } player ||
             Service.Condition[ConditionFlag.BetweenAreas] || Service.Condition[ConditionFlag.BetweenAreas51] ||
@@ -71,10 +72,11 @@ internal partial class FsdEngine
         session.NextCheck = now + 50;
         try
         {
-            if (!EurekaRuntime.TryRead(3,Service.ClientState.TerritoryType,ctx.Duty.Floor,now,out var phase) ||
-                phase.Phase is not (EurekaPhase.InitialRoom or EurekaPhase.OpenPassage or EurekaPhase.FinishCombat or EurekaPhase.Boss or EurekaPhase.Explore))
+            EurekaDecision phase = default;
+            if (RotationDungeon == 3 && (!EurekaRuntime.TryRead(3,Service.ClientState.TerritoryType,ctx.Duty.Floor,now,out phase) ||
+                phase.Phase is not (EurekaPhase.InitialRoom or EurekaPhase.OpenPassage or EurekaPhase.FinishCombat or EurekaPhase.Boss or EurekaPhase.Explore)))
                 return;
-            var job = EurekaJobs.For(player.ClassJob.RowId,Math.Min(90,(int)player.Level));
+            var job = EurekaJobs.For(player.ClassJob.RowId,RotationLevel(player.Level));
             if (job == null) { StopForRotationError("当前职业或同步等级不支持内置地宫循环。"); return; }
             if (!ValidateEurekaRotation(out var error)) { StopForRotationError(error); return; }
             RunEurekaJob(ctx,player,job,now,phase);
@@ -93,7 +95,7 @@ internal partial class FsdEngine
         var framework = EventFramework.Instance();
         var dd = framework == null ? null : framework->GetInstanceContentDeepDungeon();
         var manager = ActionManager.Instance();
-        if (dd == null || dd->DeepDungeonId != 3 || dd->Floor != ctx.Duty.Floor || manager == null) return;
+        if (dd == null || dd->DeepDungeonId != RotationDungeon || dd->Floor != ctx.Duty.Floor || manager == null) return;
         var gcd = manager->GetRecastGroupDetail(57);
         if (gcd == null || !float.IsFinite(gcd->Total) || !float.IsFinite(gcd->Elapsed)) return;
         var remaining = gcd->IsActive ? Math.Max(0,gcd->Total-gcd->Elapsed) : 0f;
@@ -106,22 +108,24 @@ internal partial class FsdEngine
                 player.MaxMp, elapsedMs=now-state.LastGcdAt, remaining });
         }
         bool combat = Service.Condition[ConditionFlag.InCombat];
-        bool boss = ctx.Duty.IsBossFloor || dd->Floor == 99;
+        bool boss = ctx.Duty.IsBossFloor || RotationDungeon is 3 or 4 && dd->Floor == 99;
         var selected = Service.TargetManager.Target as IBattleChara;
         var id = ctx.CombatAssist.SelectedId;
-        bool hasTarget = phase.Phase != EurekaPhase.InitialRoom && _ddHost?.FloorController.AllowsCombatChannel == true &&
+        bool hasTarget = (RotationDungeon != 3 || phase.Phase != EurekaPhase.InitialRoom) && _ddHost?.FloorController.AllowsCombatChannel == true &&
             ctx.CombatAssist.AttackDecisionAt == Service.Framework.LastUpdateUTC && id != 0 &&
             selected is { IsDead:false, IsTargetable:true, CurrentHp:>0, MaxHp:>0, Address:not 0 } &&
             selected.GameObjectId == id && !ctx.IsCombatTargetSuppressed(id);
         bool recover = state.CanRecover(now, combat, boss, hasTarget ||
             id != 0 && selected?.GameObjectId == id && !selected.IsDead && selected.CurrentHp > 0 ||
             ctx.ClearingTargetId is > 0 && EnemyChaseHelper.IsAggroedToPlayer(ctx.ClearingTargetId.Value));
+        var lifetime = job.Job == 31
+            ? state.Lifetime.Observe(hasTarget ? id : 0, selected?.CurrentHp ?? 0, now) : null;
         if (state.Waiting(now,player.IsCasting || manager->ActionQueued) || manager->AnimationLock > .05f) return;
         if (hasTarget && !boss && !EnemyChaseHelper.IsAggroedToPlayer(id) &&
-            (!phase.AllowNewTargets || !ctx.IsNewCombatTargetAllowed(selected!))) hasTarget = false;
+            (RotationDungeon == 3 && !phase.AllowNewTargets || !ctx.IsNewCombatTargetAllowed(selected!))) hasTarget = false;
         if (!hasTarget && !recover) return;
         // A stationary min-hit plan must not restart a hard cast. Keep all real instants.
-        bool avoidingThump = ctx.Duty.Floor is >= 71 and <= 79 &&
+        bool avoidingThump = RotationDungeon == 3 && ctx.Duty.Floor is >= 71 and <= 79 &&
             EurekaFloorEscape.ExposedToThump(ctx.Encounters.Read().Encounter,
                 new(player.Position.X,player.Position.Z), DateTime.UtcNow) != 0;
         bool moving = avoidingThump || UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
@@ -129,7 +133,7 @@ internal partial class FsdEngine
         bool sealedAbilities = !boss && (dd->DeepDungeonBanId == 6 || player.StatusList.Any(s=>s.StatusId==1092));
         bool area = false;
         IBattleChara? extra = null;
-        if (!avoidingThump && hasTarget && combat && !boss && state.Fresh(now,id) && phase.AllowNewTargets &&
+        if (RotationDungeon == 3 && job.Job == 25 && !avoidingThump && hasTarget && combat && !boss && state.Fresh(now,id) && phase.AllowNewTargets &&
             ctx.Duty.Floor < 40 && player.CurrentHp == player.MaxHp && Service.PartyList.Length <= 1 &&
             !ctx.Duty.PassageOpen && !UserMovementInput.IsActive && dd->DeepDungeonDangerId == 0 &&
             Math.Abs(CombatPositionNavigation.CurrentYOffset-14) <= .1f &&
@@ -149,13 +153,33 @@ internal partial class FsdEngine
         }
 
         float dot = 0;
-        if (hasTarget)
+        if (hasTarget && job.Job == 25)
             foreach (var s in selected!.StatusList)
-                if (s.SourceId == player.EntityId && s.StatusId == job.DotStatus(area))
+                if (s.SourceId == player.EntityId && s.StatusId == (RotationLevel(player.Level) >= 92 ? (area ? 3872u : 3871u) : job.DotStatus(area)))
                     dot = Math.Max(dot,s.RemainingTime);
-        var frame = new EurekaCombatFrame(Math.Min(90,(int)player.Level),(int)player.CurrentMp,(int)player.MaxMp,
+        var frame = new EurekaCombatFrame(RotationLevel(player.Level),(int)player.CurrentMp,(int)player.MaxMp,
             combat,moving,sealedAbilities,boss,hasTarget,hasTarget ? (float)selected!.CurrentHp/selected.MaxHp : 0,
-            dot,area,recover,remaining,recent,now < state.FireShiftUntil,state.LastParadoxInIce);
+            dot,area,recover,remaining,recent,now < state.FireShiftUntil,state.LastParadoxInIce,
+            RotationDungeon,state.Weaves,gcd->Total is > 0 and < 1.9f || recent is 7410 or 36978,
+            hasTarget && selected!.IsCasting && selected.IsCastInterruptible,
+            player.CurrentHp / (float)Math.Max(1u,player.MaxHp),
+            hasTarget && selected!.IsCasting && selected.TargetObjectId == player.GameObjectId,
+            now < state.WildfireUntil,ctx.Duty.Floor,lifetime);
+        if (job.Job == 31 && hasTarget && combat && !boss && !sealedAbilities &&
+            remaining >= .65f && frame.Weaves < (frame.ShortGcd ? 1 : 2) && Machinist.ShortTarget(frame))
+        {
+            // Only count enemies already fighting us. Do not select or pull one here.
+            foreach (var obj in Service.GameObjects)
+                if (obj is IBattleChara other && other.GameObjectId != id &&
+                    other.ObjectKind == ObjectKind.BattleNpc && (BattleNpcSubKind)other.SubKind == BattleNpcSubKind.Combatant &&
+                    other.IsTargetable && !other.IsDead && other.CurrentHp > 0 && other.TargetObjectId == player.GameObjectId &&
+                    Vector3.DistanceSquared(other.Position,player.Position) <= 25*25 &&
+                    !ctx.IsCombatTargetSuppressed(other.GameObjectId) && EnemyChaseHelper.IsAggroedToPlayer(other.GameObjectId))
+                {
+                    frame = frame with { HasEngagedFollowup = true };
+                    break;
+                }
+        }
         foreach (var spell in job.Choose(frame,player))
         {
             if (spell.Ability && sealedAbilities || spell.Aim == EurekaAim.Area && !area) continue;
@@ -204,6 +228,9 @@ internal partial class FsdEngine
             manager->AnimationLock>.05f || !spell.Ability && remaining>.05f ||
             MechanicExecutionState.ActionsBlocked || !builtinEnabled) return null;
         uint adjusted=manager->GetAdjustedActionId(spell.Id);
+        bool mch = player.ClassJob.RowId == 31;
+        if (mch && (adjusted != spell.Id || !Machinist.Allowed(adjusted,RotationDungeon,
+            ctx.Duty.IsBossFloor || RotationDungeon is 3 or 4 && ctx.Duty.Floor == 99))) return null;
         bool leyLines = spell.Id == EurekaBlackMage.LeyLines;
         if (leyLines && (adjusted != spell.Id || moving)) return null;
         if (adjusted==0 || manager->GetActionStatus(ActionType.Action,adjusted,leyLines ? 0xE0000000UL : target.GameObjectId)!=Service.ActionStatus_Ready)
@@ -221,7 +248,8 @@ internal partial class FsdEngine
                     Service.TargetManager.Target?.GameObjectId != target.GameObjectId ||
                     !VerifyEurekaPack(ctx,target,now,out _)) return null;
             }
-            else if (data.CastType != 1) return null;
+            else if (data.CastType != 1 && !(mch && adjusted is 25788 or 2890 or 36979 or 36980 or 36981 or 36982)
+                && !(adjusted == 36989 && RotationDungeon == 4)) return null;
         }
         var feet = player.Position;
         var accepted = leyLines

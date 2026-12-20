@@ -4,7 +4,9 @@ namespace DeepDungeon.Fsd.Core.EurekaOrthos;
 public readonly record struct EurekaCombatFrame(int Level, int Mp, int MaxMp, bool InCombat,
     bool Moving, bool AbilitySealed, bool Boss, bool HasTarget, float HpRatio,
     float DotSeconds, bool AllowArea, bool IdleRecovery, float GcdLeft, uint RecentGcd = 0, bool AwaitingFireProc = false,
-    bool LastParadoxInIce = false);
+    bool LastParadoxInIce = false, uint Dungeon = 3, int Weaves = 0, bool ShortGcd = false,
+    bool Interruptible = false, float PlayerHp = 1, bool UnderAttack = false, bool AfterWildfire = false,
+    int Floor = 0, float? TargetSeconds = null, bool HasEngagedFollowup = false);
 
 public enum EurekaAim { Target, Self, Area }
 public readonly record struct EurekaSpell(uint Id, EurekaAim Aim = EurekaAim.Target, bool Ability = false,
@@ -20,6 +22,9 @@ public sealed class EurekaRotationSession
 {
     public long NextCheck, EmergencyUntil, FireShiftUntil;
     public int Floor;
+    public readonly TargetLifetime Lifetime = new();
+    public int Weaves { get; private set; }
+    public long WildfireUntil { get; private set; }
     public long LastDiagnostic;
     public uint Pending { get; private set; }
     public uint PendingTarget { get; private set; }
@@ -49,6 +54,9 @@ public sealed class EurekaRotationSession
     public void Reset(int floor)
     {
         Floor = floor;
+        Lifetime.Reset();
+        Weaves = 0;
+        WildfireUntil = 0;
         PullPendingUntil = 0;
         Pending = 0;
         PendingTarget = 0;
@@ -80,6 +88,9 @@ public sealed class EurekaRotationSession
 
     public void Sent(uint action, long now, bool ability = false, uint target = 0, bool iceParadox = false)
     {
+        Weaves = ability ? Weaves + 1 : 0;
+        if (action == 2878) WildfireUntil = now + 1800;
+        if (action == 17209 || !ability) WildfireUntil = 0;
         Pending = action;
         PendingTarget = target;
         pendingAbility = ability;

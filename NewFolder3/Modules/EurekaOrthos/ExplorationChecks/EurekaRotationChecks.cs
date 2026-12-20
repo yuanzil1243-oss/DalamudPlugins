@@ -206,7 +206,82 @@ internal static class EurekaRotationChecks
                     _=>spell.Id==3573 ? row.CastType==7 : row.CanTargetSelf }), $"action metadata {spell.Id} at {level} cast={row.CastType} range={row.EffectRange}");
             }
         }
-        Console.WriteLine($"U built-in BLM checks: {checks} passed");
+        settings.SelectBuiltIn(4,true);
+        settings.SelectBuiltIn(1,true);
+        settings.SelectBuiltIn(1,false);
+        Check(settings.UseBuiltIn(4,false) && settings.UseBuiltIn(3,false) && !settings.UseBuiltIn(1,true),"per dungeon");
+        var pt = f with { Dungeon=4, Level=100 };
+        var full = fire with { Souls=6 };
+        Check(First(pt with { Mp=0 },full)==36989 && First(pt with { Moving=true,Mp=1200 },full)==16505,"instant finisher and zero MP star");
+        Check(First(pt,fire with { Polyglot=1 })==16507,"spend early");
+        Check(First(pt,ice with { Thunderhead=true })==36986,"high thunder");
+        for(int round=0;round<2;round++)
+        {
+            var phase=fire with { Hearts=3,Paradox=true };
+            Check(First(pt,phase)==25797,"early paradox");
+            int pool=8400;
+            for(int n=0;n<6;n++)
+            {
+                var gauge=phase with { Hearts=Math.Max(0,3-n),Souls=n,Paradox=false };
+                Check(First(pt with {Mp=pool},gauge)==3577,"six fire IV");
+                pool-=n<3 ? 800 : 1600;
+            }
+            Check(First(pt with {Mp=pool},full)==36989 && First(pt with {Mp=pool},fire)==16505,"star and despair");
+            Check(First(pt with {Mp=0,AbilitySealed=round==1},fire)==(round==0 ? 158 : 154),"manafont or ice");
+        }
+        for(int l=91;l<=100;l++)
+        {
+            var frame=pt with {Level=l,GcdLeft=1};
+            Check(blm.Choose(frame,full).All(x=>x.Id!=3573) && First(frame with {Boss=true},full)==3573,"boss lines");
+            Check((First(frame,full)==36989)==(l==100),"star unlock");
+        }
+        var mch=new Machinist();
+        var charged=new MachinistResources(50,50,false,false,false,false,false,false,0,true,true,true);
+        var window=pt with {GcdLeft=2,Boss=true};
+        Check(mch.Choose(window,charged).First().Id==16501,"robot at 50");
+        var burst=charged with {Battery=0,FreeHeat=true};
+        Check(mch.Choose(window,burst).First().Id==2878 &&
+            mch.Choose(window with {AfterWildfire=true,Weaves=1,GcdLeft=.6f},burst).First().Id==17209,"double weave");
+        Check(!mch.Choose(window,burst with {HyperReady=false}).Any(x=>x.Id==2878),"no isolated wildfire");
+        Check(mch.Choose(window with {ShortGcd=true,Weaves=1},burst).All(x=>!x.Ability) &&
+            mch.Choose(window with {Weaves=2},burst).All(x=>!x.Ability),"weave budgets");
+        var hoh=window with {Level=70,Dungeon=2,Floor=21,Boss=false};
+        bool Offers(EurekaCombatFrame input,uint skill,MachinistResources resources) =>
+            mch.Choose(input,resources).Any(x=>x.Id==skill);
+        foreach(int floor in Enumerable.Range(21,9))
+        {
+            var normal=hoh with {Floor=floor,TargetSeconds=30};
+            Check(!Offers(normal,2878,burst) && Offers(normal,17209,burst),"HoH farm burst");
+        }
+        var dying=hoh with {TargetSeconds=3.9f};
+        Check(!Offers(dying,17209,burst) && Offers(dying with {TargetSeconds=4},17209,burst),"hold heat below four seconds");
+        Check(Offers(dying,17209,burst with {Heat=90}) && Offers(dying with {HasEngagedFollowup=true},17209,burst),"heat exceptions");
+        Check(Offers(dying with {AfterWildfire=true},17209,burst),"finish committed pair");
+        Check(Offers(dying,36978,burst with {Overheated=true}),"continue active overheat");
+        var high=hoh with {Floor=81,TargetSeconds=12};
+        Check(Offers(high,2878,burst) && !Offers(high with {Floor=89},2878,burst) &&
+            !Offers(high with {Floor=98,Dungeon=3},2878,burst),"reserve for boss");
+        Check(!Offers(high with {TargetSeconds=null},2878,burst) && !Offers(high with {TargetSeconds=9},2878,burst),"require lifetime evidence");
+        Check(Offers(window with {TargetSeconds=10},2878,burst) && !Offers(window with {TargetSeconds=9},2878,burst) &&
+            !Offers(window with {HpRatio=.05f},2878,burst),"boss survival");
+        var life=new TargetLifetime();
+        Check(life.Observe(1,100,0)==null && life.Observe(1,90,1000)==null && life.Observe(1,80,3000)==12,"target estimate");
+        Check(life.Observe(1,90,3300)==null && life.Observe(1,45,5300)==2 && life.Observe(2,40,5500)==null,"heal and switch");
+        Check(life.Observe(2,20,7600)>2 && life.Observe(2,10,11100)==null,"discard stale estimate");
+        foreach(uint d in new uint[]{1,2,3,4})
+        foreach(bool boss in new[]{false,true})
+        foreach(bool ban in new[]{false,true})
+        foreach(int l in Enumerable.Range(1,d switch {1=>60,2=>70,3=>90,_=>100}))
+        foreach(var g in new[]{charged,burst,charged with {Overheated=true},charged with {Metal=true,Excavator=true},
+            default,default(MachinistResources) with { Combo=2866 },default(MachinistResources) with { Combo=2868 }})
+        {
+            var frame=window with { Level=l,Dungeon=d,Boss=boss,AbilitySealed=ban,Interruptible=true,UnderAttack=true,PlayerHp=.5f };
+            var list=mch.Choose(frame,g).ToArray();
+            Check(list.Any(x=>!x.Ability) && list.All(x=>Machinist.Allowed(x.Id,d,boss) &&
+                (!ban || !x.Ability) && actions.GetRow(x.Id).ClassJobLevel<=l && actions.GetRow(x.Id).CastType!=3),"MCH level/shape");
+            Check(list.Any(x=>x.Id is 2890 or 36980)==(!ban && l>=50 && (boss || d==4)),"ricochet");
+        }
+        Console.WriteLine($"Built-in BLM and MCH checks: {checks} passed");
         return checks;
     }
 }

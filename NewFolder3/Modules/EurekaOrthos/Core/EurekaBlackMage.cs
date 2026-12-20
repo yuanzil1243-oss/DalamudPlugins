@@ -1,12 +1,12 @@
 namespace DeepDungeon.Fsd.Core.EurekaOrthos;
 
 public readonly record struct BlackMageResources(int Fire, int Ice, int Hearts, int Polyglot,
-    bool Paradox, bool Firestarter, bool Thunderhead, bool Instant);
+    bool Paradox, bool Firestarter, bool Thunderhead, bool Instant, int Souls = 0);
 
 public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
 {
     public uint Job => 25;
-    public bool Supports(int level) => level is >= 81 and <= 90;
+    public bool Supports(int level) => level is >= 81 and <= 100;
 
     public const uint LeyLines = 3573, Transpose = 149, Manafont = 158, Swiftcast = 7561, Triplecast = 7421;
     private const uint Fire3 = 152, Blizzard3 = 154, Blizzard4 = 3576, Fire4 = 3577, Despair = 16505,
@@ -32,6 +32,16 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         if (!f.HasTarget) yield break;
 
         bool canWeave = f.InCombat && !f.AbilitySealed;
+        if (canWeave && f.GcdLeft >= .75f)
+        {
+            if (f.Level >= 91 && f.UnderAttack)
+            {
+                if (f.PlayerHp < .75f) yield return new(157,EurekaAim.Self,true);
+                yield return new(7560,Ability:true);
+            }
+            if (f.Boss && !f.Moving && f.Level >= 91)
+                yield return new(LeyLines,EurekaAim.Self,true);
+        }
         bool dot = g.Thunderhead && (f.Boss || f.HpRatio >= .8f) && f.DotSeconds <= 3;
         bool instantNeeded = f.Moving && !g.Instant;
         var poly = area ? new EurekaSpell(Foul,EurekaAim.Area) : new EurekaSpell(Xenoglossy);
@@ -47,8 +57,9 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         }
         // Refresh on entering ice, before the dedicated B4 / Paradox branches.
         // A missing or unusable Thunder must leave the normal ice sequence available.
+        uint thunder = f.Level >= 92 ? 36986u : Thunder3;
         bool iceDot = dot && !area && g.Ice == 3 && f.Level >= 90;
-        if (iceDot && f.RecentGcd != Thunder3) yield return new(Thunder3, InstantOnly:true);
+        if (iceDot && f.RecentGcd is not (Thunder3 or 36986)) yield return new(thunder, InstantOnly:true);
         if (!area && f.Level >= 90 && g.Ice == 3 && g.Hearts >= 3)
         {
             // Only offer the ice GCD. A second candidate would let the dispatcher
@@ -80,8 +91,24 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
             yield return new(Blizzard4);
             yield break;
         }
-        if (canWeave && f.Boss && !f.Moving && f.GcdLeft >= .75f)
-            yield return new(LeyLines, EurekaAim.Self, true);
+
+        if (canWeave && f.Boss && !f.Moving && f.GcdLeft >= .75f && f.Level <= 90)
+            yield return new(LeyLines,EurekaAim.Self,true);
+        // Full soul survives Despair. Never shift before spending it.
+        if (f.Level == 100 && g.Fire > 0 && g.Souls >= 6)
+        {
+            if (paradox && f.Mp >= 2400) yield return new(Paradox);
+            if (instantNeeded && f.Mp >= 800) yield return new(Despair);
+            if (instantNeeded && canWeave)
+            {
+                yield return new(Swiftcast,EurekaAim.Self,true);
+                yield return new(Triplecast,EurekaAim.Self,true);
+            }
+            yield return new(36989);
+            if (instantNeeded && g.Polyglot > 0) yield return poly;
+            if (instantNeeded && dot) yield return new(thunder);
+            yield break;
+        }
         if (canWeave && g.Fire > 0 && f.Mp < 800)
             yield return new(Manafont,EurekaAim.Self,true);
         // Keep Astral Fire while waiting for the GCD. The host skips GCD candidates
@@ -99,10 +126,10 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
             else yield return new(UmbralSoul,EurekaAim.Self);
             yield break;
         }
-        if (canWeave && f.Level >= 86 && g.Polyglot < 2 && g.Fire+g.Ice > 0 && f.GcdLeft >= .75f)
+        if (canWeave && f.Level >= 86 && g.Polyglot < (f.Level >= 98 ? 3 : 2) && g.Fire+g.Ice > 0 && f.GcdLeft >= .75f)
             yield return new(Amplifier,EurekaAim.Self,true);
-        if (dot && !iceDot) yield return area ? new(Thunder4,EurekaAim.Area) : new(Thunder3);
-        if (g.Polyglot >= 2 || g.Polyglot > 0 && (instantNeeded || f.HpRatio < .16f))
+        if (dot && !iceDot) yield return area ? new(f.Level >= 92 ? 36987u : Thunder4,EurekaAim.Area) : new(thunder);
+        if (g.Polyglot >= (f.Level >= 91 ? 1 : 2) || g.Polyglot > 0 && (instantNeeded || f.HpRatio < .16f))
             yield return poly;
         if (instantNeeded)
         {
@@ -137,7 +164,7 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         if (g.Fire > 0)
         {
             // Reserve Paradox for motion or the last guaranteed window before Despair.
-            if (paradox && f.Mp is >= 2400 and < 4000) yield return new(Paradox);
+            if (paradox && f.Mp >= 2400 && (f.Level >= 91 || f.Mp < 4000)) yield return new(Paradox);
             if (g.Firestarter && f.Level < 90) yield return new(Fire3, InstantOnly:true);
             // Recompute from actual MP after every receipt, including Manafont.
             int fireCost = g.Hearts > 0 ? 800 : 1600;

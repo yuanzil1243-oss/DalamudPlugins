@@ -124,6 +124,10 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 		DetailedMapRunSnapshot detailedMap)
 	{
 		Encounters = encounterSource ?? throw new ArgumentNullException(nameof(encounterSource));
+#if NEWFOLDER3_U_MODULE
+        if (Encounters is DeepDungeon.Fsd.Dalamud.Encounter.EncounterMechanicHost hostForRotation)
+            hostForRotation.EurekaObservedFrame += ObserveRotation;
+#endif
 		Configuration = configuration;
 		DetailedMap = detailedMap ??
 			throw new ArgumentNullException(nameof(detailedMap));
@@ -195,8 +199,26 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 		// If we need cancellation, we dispose and create a new RunContext
 	}
 
+#if NEWFOLDER3_U_MODULE
+    private void ObserveRotation(MasterPlayer.MechanicRuntime.EncounterWorldFrame frame)
+    {
+        // Orthos already handles its receipts in EurekaCombatRecorder.
+        if (EurekaRotation.Pending == 0 || Duty.DungeonId == 3 || Service.LocalPlayer is not { } local) return;
+        foreach (var e in frame.Events.OfType<MasterPlayer.MechanicRuntime.MechanicEventActionEffect>())
+            if (e.ActionType == 1 && e.CasterId == local.EntityId && e.ActionId == EurekaRotation.Pending)
+            {
+                EurekaRotation.ObserveResult(e.ActionId, Environment.TickCount64, e.ActionId != 3576 ||
+                    EurekaCombatRecorder.DamageTo(e,EurekaRotation.PendingTarget) > 0);
+                break;
+            }
+    }
+#endif
 	public void Dispose()
 	{
+#if NEWFOLDER3_U_MODULE
+        if (Encounters is DeepDungeon.Fsd.Dalamud.Encounter.EncounterMechanicHost hostForRotation)
+            hostForRotation.EurekaObservedFrame -= ObserveRotation;
+#endif
 		Knowledge.Reset();
 		Cancel();
 		try { (Navigator as IDisposable)?.Dispose(); }

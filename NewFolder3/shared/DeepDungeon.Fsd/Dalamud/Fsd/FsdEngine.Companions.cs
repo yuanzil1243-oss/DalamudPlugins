@@ -124,7 +124,7 @@ internal partial class FsdEngine
         if (EurekaRotationScope)
         {
             labels = EurekaRotationLabels;
-            if (settings.EurekaBuiltIn) provider = RotationProviderOptions.Length;
+            if (UseEurekaRotation) provider = RotationProviderOptions.Length;
         }
 #endif
         ImGui.SetNextItemWidth(ImGui.GetFontSize() * 18);
@@ -132,7 +132,7 @@ internal partial class FsdEngine
         if (ImGui.Combo("##FsdRotationProvider", ref provider, labels, labels.Length))
         {
 #if NEWFOLDER3_U_MODULE
-            if (EurekaRotationScope) settings.EurekaBuiltIn = provider == RotationProviderOptions.Length;
+            if (EurekaRotationScope) settings.SelectBuiltIn(RotationDungeon, provider == RotationProviderOptions.Length);
 #endif
             if ((uint)provider < RotationProviderOptions.Length) settings.Provider = RotationProviderOptions[provider];
             _configuration.Save();
@@ -141,9 +141,9 @@ internal partial class FsdEngine
 #if NEWFOLDER3_U_MODULE
         if (EurekaRotationScope)
         {
-            if (settings.EurekaBuiltIn)
-                ImGui.TextWrapped("内置地宫循环（实验）仅在 U 宫所有模式的黑魔法师（同步后 81–90 级）生效。请先关闭外部循环及其自动选敌。已暂停主动多拉，只对已接战且符合条件的怪物使用群攻。");
-            else ImGui.TextWrapped("内置地宫循环（实验）仅在 U 宫黑魔法师生效。外部循环自行管理群攻。NF3 不会主动多拉。");
+            ImGui.TextWrapped(RotationDungeon is 3 or 4
+                ? "内置循环支持机工士和黑魔法师。启用前请关闭外部循环和自动选敌。"
+                : "内置循环支持机工士。启用前请关闭外部循环和自动选敌。");
         }
 #endif
         if (provider < 0)

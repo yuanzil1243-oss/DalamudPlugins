@@ -335,7 +335,9 @@ namespace DeepDungeon.Fsd.Dalamud
 						}
 					}
 					ImGui.EndDisabled();
-					DrawContinueExplorationButton();
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("在其他區域啟動會使用遊戲傳送，可能消耗金幣或傳送券。抵達後自動導航至入口並交談。");
+                    DrawContinueExplorationButton();
 					ImGui.SameLine();
 					ImGui.BeginDisabled(!fsdRunning);
 					if (ImGui.Button("停止##fsf_stop_top"))

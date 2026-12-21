@@ -74,6 +74,7 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
             _complete = true;
             return;
         }
+        if (!_entered && !ReachEntrance(ctx)) return;
         if (!_entered && session.PendingSecondSlot.HasValue && !PrepareSecondSave(ctx, framework)) return;
         if (!_entered && !TryInitialGripExchange(ctx, framework)) return;
         if (!_entered && !TryEnterDuty(ctx)) return;

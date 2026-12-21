@@ -25,6 +25,26 @@ internal static class Program
         passed += Run("community-usage-telemetry-contract", TestCommunityUsageTelemetryContract);
         passed += Run("community-long-run-log-contract", TestCommunityLongRunLogContract);
         passed += Run("public-manifest-and-release-feed-roots", TestPublicManifestAndReleaseFeedRoots);
+        passed += Run("entrance-travel", () =>
+        {
+            foreach (var (id,zone,crystal) in new (uint,uint,uint)[] { (1,153,5),(2,613,106),(3,156,24),(4,816,146) })
+            {
+                var r = EntranceRoute.For(id)!.Value;
+                if (r.Territory != zone || r.Crystal != crystal ||
+                    r.Decide(128,false,false,false,false,0) != TravelStep.Teleport ||
+                    r.Decide(128,false,false,true,false,3000) != TravelStep.Wait ||
+                    r.Decide(128,false,false,true,false,45000) != TravelStep.Failed ||
+                    r.Decide(0,false,false,false,false,0) != TravelStep.Wait ||
+                    r.Decide(zone,false,false,true,false,8000) != TravelStep.Navigate ||
+                    r.Decide(zone,false,false,false,true,0) != TravelStep.Ready ||
+                    r.Decide(128,true,false,false,false,0) != TravelStep.Ready ||
+                    r.Decide(128,false,true,false,false,0) != TravelStep.Ready ||
+                    r.ViaFerry(r.Entrance) || r.ViaFerry(EntranceRoute.Ferry) != (id==3))
+                    throw new Exception($"Entrance route {id}");
+            }
+            if (!EntranceRoute.FerryPrompt("要前往八剑士前庭吗？") || EntranceRoute.FerryPrompt("确认删除存档？") ||
+                EntranceRoute.For(0)!=null) throw new Exception("Travel guard");
+        });
         passed += LocalFeatureTests.Run();
         passed += OptionalDungeonEntryTests.Run();
         passed += ContinuationFeatureTests.Run();

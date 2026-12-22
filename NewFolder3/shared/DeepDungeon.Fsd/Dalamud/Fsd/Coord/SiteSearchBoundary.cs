@@ -41,7 +41,7 @@ internal sealed unsafe class SiteSearchBoundary
                 || RoomCenter(room) is not { } center
                 || !RoomGraph.TryBuildRoomRoute(dd, current, room, route)) continue;
             var distance = Vector3.DistanceSquared(playerPosition, center);
-            var hops = route.Count;
+            var hops = route.Count + (Runtime.PartyScenario.Current?.SearchPenalty(room) ?? 0);
 #if NEWFOLDER3_U_MODULE
             hops += DeepDungeon.Fsd.Core.EurekaOrthos.EurekaPace.RepeatPenalty(dd->DeepDungeonId, room, _lastQuotaRoom);
 #endif

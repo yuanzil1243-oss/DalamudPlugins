@@ -315,6 +315,7 @@ namespace DeepDungeon.Fsd.Dalamud
                 Map.FloorMapSource.ActiveLive?.Observe();
             _stateObserver?.Invoke(_currentDeepDungeonState);
             // Tick the host to allow entry flows outside duty (FSD mode)
+            TickPartyDispatch();
             UpdateCompanionControls();
             _ddHost?.Update(framework);
             _camera.Update(_ddHost?.FsdActive == true,
@@ -517,6 +518,8 @@ namespace DeepDungeon.Fsd.Dalamud
 
         public void Dispose()
         {
+            Service.Chat.ChatMessage -= OnPartyProposal;
+            ForgetParty();
             DisposeGcdTriggerObservation();
             RestoreAeOutput();
             Map.FloorMapSource.Live?.Dispose();

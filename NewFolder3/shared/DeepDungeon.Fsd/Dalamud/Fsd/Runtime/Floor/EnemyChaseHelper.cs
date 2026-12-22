@@ -259,7 +259,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor
                     cost = EurekaScore(bnpc, MathF.Sqrt(cost));
 #endif
 				var candidateRank = new EnemyChaseCandidateRank(
-					candidateHops,
+					candidateHops + (PartyScenario.Current is { FocusFollower: false } team ? team.SearchPenalty(candidateRoom) : 0),
 					cost,
 					bnpc.GameObjectId);
 				if (selected == null || EnemyChaseTopologyRanking.IsBetter(candidateRank, selectedRank))

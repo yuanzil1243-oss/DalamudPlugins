@@ -58,6 +58,9 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor
         internal Vector3? CameraChestPosition => _floorRuntime?.CameraChestPosition;
         internal bool UsesEncounterCoordination =>
             _floorRuntime is { IsDisposed: false, Boss.UsesSpinStrategy: false, UsesEncounterCoordination: true };
+        internal bool ReadyForBossPull(uint dungeon, int floor) =>
+            _floorRuntime is { IsDisposed: false, Kind: FloorRuntimeKind.Boss, Boss.MovementStarted: true } current &&
+            current.DungeonId == dungeon && current.Floor == floor;
         internal bool BossRequestsNorthCamera => _floorRuntime?.Boss?.RequestsNorthCamera == true;
         internal object? BossMovementSnapshot => _floorRuntime is { Kind: FloorRuntimeKind.Boss, IsDisposed: false } runtime
             ? new { strategy = runtime.Boss.MovementStrategyName, running = runtime.Boss.MovementStarted,

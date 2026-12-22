@@ -12,7 +12,9 @@ internal sealed partial class FloorBossController
         var now = DateTime.UtcNow;
         if (_localPreparation.ShouldWait(now, beforeCombat, _items.Session.Pending != null, casting, animationLocked))
             return true;
-        if (!beforeCombat || !TryMaintainBossBuffs(dd)) return false;
+        if (!beforeCombat) return false;
+        if (!TryMaintainBossBuffs(dd))
+            return _localPreparation.WaitForDispatch(now, TryMaintainBossBuffs(dd, inspectOnly: true));
         // The original executor owns confirmation, retries and failure deferral.
         _localPreparation.ShouldWait(now, true, true, casting, animationLocked);
         return true;

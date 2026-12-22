@@ -13,6 +13,7 @@ internal sealed class ChaseMobsOp : FloorOperation
     private bool _navigationClaimed;
     private QuotaSearchRoom? _searchRoom;
     private NavigateOp? _searchNav;
+    private Vector3 _followGoal;
     private DateTime _searchArrivedAt, _nextSearch;
 
     public ChaseMobsOp(FloorObjectiveKind objective)
@@ -45,6 +46,32 @@ internal sealed class ChaseMobsOp : FloorOperation
         if (facts.PassageOpen || facts.InCombat || facts.PlayerDead || authority.MaskedDt > 0f)
         {
             _searchArrivedAt = default;
+            return OpStatus.Running;
+        }
+        if (Runtime.PartyScenario.Current is { FocusFollower: true } party)
+        {
+            if (party.CallerPosition is not { } pos || Vector3.DistanceSquared(facts.PlayerPosition, pos) <= 25)
+            {
+                _searchNav = null;
+                return OpStatus.Running;
+            }
+            if (now < _nextSearch) return OpStatus.Running;
+            if (_searchNav == null || Vector3.DistanceSquared(pos, _followGoal) >= 16)
+            {
+                _followGoal = pos;
+                _searchNav = new NavigateOp(pos, OpPriority, NavBudgetPerTarget, 4f);
+            }
+            var follow = _searchNav.Tick(facts, native, now, authority);
+            if (follow == OpStatus.Running)
+            {
+                _navigationClaimed = true;
+                Claim = _searchNav.Claim;
+            }
+            else
+            {
+                _searchNav = null;
+                _nextSearch = now.AddMilliseconds(follow == OpStatus.Failed ? 2000 : 300);
+            }
             return OpStatus.Running;
         }
         var search = native.Search;

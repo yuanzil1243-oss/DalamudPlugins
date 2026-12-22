@@ -42,8 +42,12 @@ internal partial class FsdEngine
             if (_ddHost?.FloorController.UsesEncounterCoordination == true)
                 hintSuppression |= hints.ForceCancelCast || hints.Mode == MasterPlayer.MechanicRuntime.EncounterMovementMode.Pyretic && hints.ModeActive(DateTime.UtcNow);
         }
+        // External rotation providers can initiate a pull independently of navigation.
+        if (!inCombat && _currentDeepDungeonState.FloorKind == DeepDungeonFloorKind.Boss &&
+            _ddHost?.FloorController.ReadyForBossPull(_currentDeepDungeonState.DungeonId, _currentDeepDungeonState.Floor) != true)
+            hintSuppression = true;
         RestrictOptionalRotation(ref hintSuppression);
-        _rotationControl.Update(IsRunActive, mode, _currentDeepDungeonState,
+        _rotationControl.Update(IsRunActive && Runtime.PartyScenario.Current?.Held != true, mode, _currentDeepDungeonState,
             inCombat, EffectiveRotation, hintSuppression,
             _ddHost?.Context?.CombatPreparationSequence ?? 0,
             Service.LocalPlayer is { IsDead: false } &&

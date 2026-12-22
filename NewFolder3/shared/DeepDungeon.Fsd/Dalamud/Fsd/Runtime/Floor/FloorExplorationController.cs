@@ -281,6 +281,10 @@ bool primaryOwnsOperation = true)
 
     private EnemyChaseAcquisitionFailure _lastChaseAcquisitionFailure;
 
+    private long? noTargetSince;
+    private long nextLocalScan;
+    private int noTargetFloor;
+
     private unsafe EnemyChaseTarget? SelectClearingTarget(Vector3 position, bool allowNew)
     {
 #if NEWFOLDER3_U_MODULE
@@ -288,6 +292,7 @@ bool primaryOwnsOperation = true)
         if (DungeonId == 3) _chaseHelper.EurekaScore ??= ScoreEurekaMob;
         if (allowNew && DungeonId == 3 && Floor is >= 61 and <= 69) RefreshEurekaRoomOrder();
 #endif
+        if (PartyScenario.Current is { FocusFollower: true, FocusTarget: 0 }) allowNew = false;
         var blockedAggroId = _coordRecoveryController?.BlockedAggroId ?? 0;
         float range = _ctx.CombatAssist.GetEngageRange();
         Func<IBattleChara, bool>? canEngage = blockedAggroId != 0
@@ -300,14 +305,29 @@ bool primaryOwnsOperation = true)
 #endif
         var target = _chaseHelper.GetClearingTarget(_ctx, _scopeDd, NormalGraph, LastObservedRoomIndex,
             position, out var reason, allowNew, canEngage);
-        if (target == null && allowNew && reason is EnemyChaseAcquisitionFailure.TargetRoomUnavailable
-            or EnemyChaseAcquisitionFailure.PlayerRoomUnavailable)
+        bool retryLocal = false;
+        long tick = Environment.TickCount64;
+        bool eligible = DungeonId == 1 && target == null && allowNew && !_ctx.Duty.PassageOpen &&
+            !Service.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
+        if (noTargetFloor != Floor || !eligible) noTargetSince = null;
+        noTargetFloor = Floor;
+        if (eligible)
+        {
+            noTargetSince ??= tick;
+            retryLocal = tick - noTargetSince >= 15000 && tick >= nextLocalScan;
+            if (retryLocal) nextLocalScan = tick + 1000;
+        }
+        if (target == null && allowNew && (retryLocal || reason is EnemyChaseAcquisitionFailure.TargetRoomUnavailable
+            or EnemyChaseAcquisitionFailure.PlayerRoomUnavailable))
         {
             var corridorTarget = CombatTargetingHelpers.PickNearestHostile(range, out _, actor =>
+                (!retryLocal || canEngage?.Invoke(actor) != false && !_ctx.IsPullExcluded(actor)) &&
                 !_ctx.IsCombatTargetSuppressed(actor.GameObjectId) && _ctx.IsNewCombatTargetAllowed(actor) &&
                 CombatPositionNavigation.CheckAttack(position, actor.Position, range).Allowed);
             if (corridorTarget != null)
             {
+                if (retryLocal) RecordReplayEvent("potd-local-target", new { Floor, corridorTarget.GameObjectId });
+                noTargetSince = null;
                 target = new EnemyChaseTarget(corridorTarget.GameObjectId, corridorTarget.Position);
                 reason = EnemyChaseAcquisitionFailure.AttackableWithoutRoomIndex;
             }
@@ -340,12 +360,12 @@ bool primaryOwnsOperation = true)
             }
         }
         preparingPullSteel = false;
-        if (secondaryPullFloor && EurekaThreatPolicy.CanUseSecondaryPull(allowNew, _ctx.Duty.PassageOpen, target != null))
+        if (PartyScenario.Current?.FocusFollower != true && secondaryPullFloor && EurekaThreatPolicy.CanUseSecondaryPull(allowNew, _ctx.Duty.PassageOpen, target != null))
         {
             target = SelectEurekaSecondaryPull(position, range, canEngage);
             if (target != null) reason = EnemyChaseAcquisitionFailure.None;
         }
-        if (DungeonId == 3 && eurekaWait.Update(Environment.TickCount64,
+        if (PartyScenario.Current?.FocusFollower != true && DungeonId == 3 && eurekaWait.Update(Environment.TickCount64,
             allowNew && EurekaThreatPolicy.CanWaitForPull(DungeonId, Service.ClientState.TerritoryType, Floor),
             Service.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat],
             _ctx.Duty.PassageOpen, target != null || preparingPullSteel))
@@ -541,6 +561,11 @@ bool primaryOwnsOperation = true)
         {
             EnsureCoordScope(dd);
             SyncLiveRunOptions(dd);
+            if (PartyScenario.Current is { } party && !Service.Condition[ConditionFlag.InCombat])
+            {
+                TryPartyRelief(party, dd, FloorInitPlanner.StrengthPomanderSlotIndex);
+                TryPartyRelief(party, dd, FloorInitPlanner.SteelPomanderSlotIndex);
+            }
             bool generalItemsAllowed = true;
             RestrictOptionalGeneralItems(ref generalItemsAllowed);
             if (generalItemsAllowed && ShouldRunGeneralTick())
@@ -1067,6 +1092,8 @@ bool primaryOwnsOperation = true)
     internal void HandleGoldChestOvercapObserved(uint? slotIndex)
     {
         var entry = RecentChest(FloorChestKind.Gold);
+        if (PartyScenario.Current != null && (entry == null || entry.Resolved ||
+            entry.EntityId != ActiveChest?.EntityId || !entry.Object.IsTargetable)) return;
         if (!slotIndex.HasValue ||
             this.IsDisposed ||
             entry == null ||
@@ -1084,6 +1111,9 @@ bool primaryOwnsOperation = true)
         }
 
         entry.PendingGoldOvercapSlotIndex = slotIndex.Value;
+        if (slotIndex.Value is FloorInitPlanner.StrengthPomanderSlotIndex or FloorInitPlanner.SteelPomanderSlotIndex &&
+            _pomanderManager.GetCount(slotIndex.Value) == 3)
+            PartyScenario.Current?.RequestSpace(entry.EntityId, slotIndex.Value);
         RecordReplayEvent("gold-chest-overcap-correlated", new
         {
             floor = this.Floor,
@@ -1099,6 +1129,8 @@ bool primaryOwnsOperation = true)
         var efw = EventFramework.Instance();
         var dd = efw != null ? efw->GetInstanceContentDeepDungeon() : null;
         var entry = RecentChest(FloorChestKind.Silver);
+        if (PartyScenario.Current != null && (entry == null || entry.Resolved ||
+            entry.EntityId != ActiveChest?.EntityId || !entry.Object.IsTargetable)) return;
         if (dd == null || dd->DeepDungeonId is not (2 or 3 or 4) ||
             IsDisposed || this.Floor != dd->Floor ||
             entry == null || entry.EntityId == 0 ||
@@ -1115,12 +1147,24 @@ bool primaryOwnsOperation = true)
         });
     }
 
+    private unsafe void TryPartyRelief(PartyScenario party, InstanceContentDeepDungeon* dd, uint slot)
+    {
+        if (!party.HasGrant(slot)) return;
+        if (_pomanderManager.GetCount(slot) != 3) { party.CompleteGrant(slot); return; }
+        if (ItemUse.Pending != null || ItemUse.DispatchedThisUpdate || !CanAttemptPomanderUse() ||
+            !CanUseGoldOvercapRelief(slot, dd)) return;
+        if (TryUsePomander(slot, dd, "party gold overcap", FloorItemUsePurpose.GoldChestOvercap))
+            party.CompleteGrant(slot);
+    }
+
     private unsafe bool CanClearChestOvercap(ChestEntry entry)
     {
         if (_scopeDd == null) return false;
         if (entry.PendingGoldOvercapSlotIndex is { } slot)
-            return CanUseGoldOvercapRelief(slot, _scopeDd);
-        if (!entry.PendingSilverOvercapStoneRowId.HasValue) return false;
+            return PartyScenario.Current is { } party &&
+                slot is FloorInitPlanner.StrengthPomanderSlotIndex or FloorInitPlanner.SteelPomanderSlotIndex
+                ? party.WaitingForSpace(entry.EntityId) : CanUseGoldOvercapRelief(slot, _scopeDd);
+        if (!entry.PendingSilverOvercapStoneRowId.HasValue || PartyScenario.Current?.SharedItems == false) return false;
         if (_scopeDd->DeepDungeonId == 3)
             return ResolveUOrthosSilverChestOvercap(entry, _scopeDd, atChest: false) != Coord.ChestOvercapProgress.PolicySkipped;
         return _scopeDd->DeepDungeonId == 4
@@ -1139,6 +1183,8 @@ bool primaryOwnsOperation = true)
             return ResolvePtSilverChestOvercap(entry, dd, atChest: true);
         if (entry.PendingGoldOvercapSlotIndex == null && entry.PendingSilverOvercapStoneRowId == null)
             return Coord.ChestOvercapProgress.Ready;
+        if (entry.PendingSilverOvercapStoneRowId.HasValue && PartyScenario.Current?.SharedItems == false)
+            return Coord.ChestOvercapProgress.PolicySkipped;
         if (dd == null) return Coord.ChestOvercapProgress.Waiting;
 
         // Inventory decides whether the chest can be opened again. The item
@@ -1153,6 +1199,9 @@ bool primaryOwnsOperation = true)
                 return Coord.ChestOvercapProgress.Ready;
             }
             if (itemPending) return Coord.ChestOvercapProgress.Waiting;
+            if (PartyScenario.Current is { } party &&
+                slot is FloorInitPlanner.StrengthPomanderSlotIndex or FloorInitPlanner.SteelPomanderSlotIndex)
+                return party.WaitingForSpace(entry.EntityId) ? ChestOvercapProgress.Waiting : ChestOvercapProgress.PolicySkipped;
             if (!CanUseGoldOvercapRelief(slot, dd))
                 return Coord.ChestOvercapProgress.PolicySkipped;
             if (dispatchReady)
@@ -1346,7 +1395,7 @@ bool primaryOwnsOperation = true)
         {
             CanAttemptPomanderUse = CanAttemptPomanderUse(),
             AffluenceUsable = IsPomanderAvailableForFloorUse(FloorInitPlanner.AffluencePomanderSlotIndex),
-            StrengthUsable = (!UsesProgressionItemPolicy || allowStatusOverlap) &&
+            StrengthUsable = (PartyScenario.Current != null || !UsesProgressionItemPolicy || allowStatusOverlap) &&
                 CombatBuffUsable(FloorInitPlanner.StrengthPomanderSlotIndex, allowStatusOverlap),
             SteelUsable = CombatBuffUsable(FloorInitPlanner.SteelPomanderSlotIndex, allowStatusOverlap),
             PurityUsable = IsPomanderAvailableForFloorUse(FloorInitPlanner.PurityPomanderSlotIndex),

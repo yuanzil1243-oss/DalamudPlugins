@@ -41,6 +41,7 @@ internal sealed partial class FloorBossController : IDisposable
     internal string MovementStrategyName => _movementStrategy?.Name ?? "spin";
     internal bool MovementStarted => _movementStarted;
     internal bool AllowsCombatAssist => _movementFailure == null &&
+        (_movementStarted || Service.Condition[ConditionFlag.InCombat]) &&
         (UsesSpinStrategy || _lastMechanicReadiness?.Kind == EncounterReadinessKind.Ready);
     internal bool RequestsNorthCamera => _movementStarted && _movementStrategy?.RequestsNorthCamera == true;
     private bool BossNavigationResolved { get; set; }
@@ -132,7 +133,7 @@ internal sealed partial class FloorBossController : IDisposable
             return;
         }
         // Preparation owns the hold before either movement strategy can start.
-        if (TryPrepareApproach(dd))
+        if (TryPrepareApproach(dd) || PartyScenario.Current?.WaitForBoss() == true)
         {
             StopMovement();
             return;
@@ -347,26 +348,30 @@ internal sealed partial class FloorBossController : IDisposable
         return 0;
     }
 
-    private unsafe bool TryMaintainBossBuffs(InstanceContentDeepDungeon* dd)
+    private unsafe bool TryMaintainBossBuffs(InstanceContentDeepDungeon* dd, bool inspectOnly = false)
     {
         if (_movementStrategy?.SuppressCombatItems == true && Service.Condition[ConditionFlag.InCombat]) return false;
-        if (!_items.CanAttemptPomanderUse()) return false;
+        if (!inspectOnly && !_items.CanAttemptPomanderUse()) return false;
+        bool Use(uint slot, string reason) => inspectOnly
+            ? FloorItemExecutor.CanUsePomanderOnFloor(slot, dd)
+            : _items.TryUsePomander(slot, dd, reason);
         // Defence first. Refresh shortly before expiry rather than repeatedly overwriting active buffs.
         if (CombatBuffUsable(FloorInitPlanner.SteelPomanderSlotIndex) &&
             FarmingItemPolicy.NeedsBossRefresh(LocalStatusRemaining(SteelStatusId)) &&
-            _items.TryUsePomander(FloorInitPlanner.SteelPomanderSlotIndex, dd, "boss steel refresh")) return true;
+            Use(FloorInitPlanner.SteelPomanderSlotIndex, "boss steel refresh")) return true;
         if (CombatBuffUsable(FloorInitPlanner.StrengthPomanderSlotIndex) &&
             FarmingItemPolicy.NeedsBossRefresh(LocalStatusRemaining(StrengthStatusId)) &&
-            _items.TryUsePomander(FloorInitPlanner.StrengthPomanderSlotIndex, dd, "boss strength refresh")) return true;
+            Use(FloorInitPlanner.StrengthPomanderSlotIndex, "boss strength refresh")) return true;
         if (dd->DeepDungeonId == 4 && CombatBuffUsable(FloorInitPlanner.HastePomanderSlotIndex) &&
             FarmingItemPolicy.NeedsBossRefresh(LocalStatusRemaining(PtHasteStatusId)) &&
-            _items.TryUsePomander(FloorInitPlanner.HastePomanderSlotIndex, dd, "boss haste refresh")) return true;
-        if (TryUseLocalRelicBossFrailty(dd)) return true;
+            Use(FloorInitPlanner.HastePomanderSlotIndex, "boss haste refresh")) return true;
+        if (TryUseLocalRelicBossFrailty(dd, inspectOnly)) return true;
         // The PT incense grants Tranquil Moonlight for this floor.
         return dd->DeepDungeonId == 4 &&
             ItemPolicy.AllowsBossSerenity(_items.GetStoneCountAvailableForFloorUse(3), _ctx.Duty.IsBossFloor,
                 LocalStatusRemaining(FloorExplorationController.PtSerenityIncenseStatusId, zeroMeansPermanent: true),
                 _ctx.Knowledge.Floor?.WasStoneUseConfirmed(3) == true) &&
-            _items.TryDispatchFloorStone(3, dd, "boss serenity incense", FloorItemUsePurpose.BossSerenity);
+            (inspectOnly ? DeepDungeonFloorItemUsePolicy.CanUseStones(dd->DeepDungeonId, dd->DeepDungeonBanId) :
+                _items.TryDispatchFloorStone(3, dd, "boss serenity incense", FloorItemUsePurpose.BossSerenity));
     }
 }

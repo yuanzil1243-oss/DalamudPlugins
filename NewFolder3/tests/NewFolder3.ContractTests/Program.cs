@@ -15,6 +15,12 @@ internal static class Program
     public static int Main()
     {
         int passed = 0;
+        passed += Run("party-policy", TestParty);
+        passed += Run("party-roles-and-rescue", TestRescueRoles);
+        passed += Run("party-boss-ready", TestPartyBoss);
+        passed += Run("party-late-loader-and-loss", TestPartyArrival);
+        passed += Run("party-overflow", TestPartyRelief);
+        passed += Run("party-local-save", TestPartySave);
         passed += Run("y-axis-movement-packets", YAxisPacketTests.Run);
         passed += Run("public-no-service-build-profile", TestPublicNoServiceBuildProfile);
         passed += Run("public-allow-all-access-gate", TestPublicAllowAllAccessGate);
@@ -44,6 +50,21 @@ internal static class Program
             }
             if (!EntranceRoute.FerryPrompt("要前往八剑士前庭吗？") || EntranceRoute.FerryPrompt("确认删除存档？") ||
                 EntranceRoute.For(0)!=null) throw new Exception("Travel guard");
+            if (EntranceRoute.RecoveryProvider([("vnavmesh",false,true),("vnavmesh CN",false,true)]) != "vnavmesh CN" ||
+                EntranceRoute.RecoveryProvider([("vnavmesh",true,true),("vnavmesh CN",false,true)]) != null ||
+                EntranceRoute.RecoveryProvider([("vnavmesh CN",false,false)]) != null ||
+                EntranceRoute.RecoveryProvider([("vnavmesh CN",false,true),("vnavmesh CN",false,true)]) != null)
+                throw new Exception("Navigation recovery");
+            var stock = new ProgressionItemStock(2,true);
+            var sealedFloor = new ProgressionItemSnapshot(ProgressionItemStage.Final, ProgressionFloorPressure.Single,
+                3,false,false,false,false,default,stock,default,default,default,default);
+            if (ProgressionItemPolicy.Decide(sealedFloor,true,true).Item != ProgressionItem.Serenity ||
+                ProgressionItemPolicy.Decide(sealedFloor,true,false).Item != ProgressionItem.None ||
+                ProgressionItemPolicy.Decide(sealedFloor with { PassageOpen=true },true,true).Item != ProgressionItem.None ||
+                ProgressionItemPolicy.Decide(sealedFloor with { Serenity=default, FloorClear=stock },true,true).Item != ProgressionItem.FloorClear ||
+                ProgressionItemPolicy.Decide(sealedFloor with { Stage=ProgressionItemStage.Penultimate,
+                    Pressure=ProgressionFloorPressure.Severe, Serenity=new(1,true) },true,true).Item != ProgressionItem.None)
+                throw new Exception("HoH machinist reserves");
         });
         passed += LocalFeatureTests.Run();
         passed += OptionalDungeonEntryTests.Run();
@@ -80,6 +101,166 @@ internal static class Program
         test();
         Console.WriteLine($"  ok  {name}");
         return 1;
+    }
+
+    private static void TestRescueRoles()
+    {
+        for (int mask = 1; mask < 16; mask++)
+        for (int live = 0; live < 16; live++)
+        {
+            int helpers = live & mask;
+            var p = new PartyPolicy(mask, PartyCooperation.First(mask), 0, 0, 1, 3, true);
+            int caller = PartyCooperation.Caller(p, live);
+            Assert(helpers == 0 ? caller == -1 : (helpers & 1 << caller) != 0, "living caller only");
+            Assert(PartyCooperation.RescueSeat(helpers, 2399, false) == -1, "wait for auto raise");
+            int reached = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                long elapsed = 2400 + 12000 * i;
+                int who = PartyCooperation.RescueSeat(helpers, elapsed, false);
+                if (who >= 0) reached |= 1 << who;
+                Assert(PartyCooperation.RescueSeat(helpers, elapsed, true) == PartyCooperation.First(helpers),
+                    "only one altar user");
+                int owner = p.Owner(1, i, live);
+                Assert(helpers == 0 ? owner == -1 : (helpers & 1 << owner) != 0, "dead excluded from rooms");
+            }
+            Assert(reached == helpers, "all helpers get a chance when no altar");
+        }
+        Assert(PartyCooperation.Altar(1) == 2007187 && PartyCooperation.Altar(2) == 0x1EA9A2 &&
+            PartyCooperation.Altar(3) == 0x1EB866 && PartyCooperation.Altar(4) == 0x1EBE23 &&
+            PartyCooperation.Altar(5) == 0, "CN return actor IDs");
+    }
+
+    private static void TestPartyArrival()
+    {
+        for (int count = 2; count <= 4; count++)
+        {
+            int mask = (1 << count) - 1;
+            var gates = Enumerable.Range(0, count).Select(i => new PartyFloorGate(mask)).ToArray();
+            foreach (var gate in gates) gate.Reset(11);
+            for (long tick = 0; tick < 48000; tick += 100)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (i == count - 1 && tick < 12300) continue;
+                    gates[i].Announce(i, tick, missing =>
+                    {
+                        for (int j = 0; j < count; j++)
+                        {
+                            if (j == i || j == count - 1 && tick < 12300 || j == 0 && tick < 14000) continue;
+                            gates[j].Receive(11, i, missing, j, tick);
+                        }
+                        return true;
+                    });
+                }
+                if (tick < 12300) Assert(gates.All(x => !x.Released), "wait for slow participant");
+            }
+            Assert(gates.All(x => x.Released), "recover missed arrival replies");
+        }
+        var failed = new PartyFloorGate(3);
+        failed.Reset(21);
+        failed.Receive(21, 1, 1, 0, 0);
+        Assert(!failed.Announce(0, 0, _ => false) && failed.Announce(0, 9000, _ => true), "retry own failed reply");
+    }
+
+    private static void TestPartyBoss()
+    {
+        var gate = new PartyFloorGate(13);
+        gate.Reset(10);
+        Assert(!gate.Mark(10, 1) && !gate.Mark(9, 2) && !gate.Mark(10, 5), "no manual, stale or extra participants");
+        Assert(gate.Mark(10, 3) && gate.Mark(10, 3) && gate.Mark(10, 0) && !gate.Open && gate.Missing == 4, "dedup");
+        Assert(gate.Mark(10, 2) && gate.Open, "all ready");
+        gate.Reset(20);
+        Assert(!gate.Open && !gate.Mark(10, 2) && gate.Missing == 13, "reset on next floor");
+    }
+
+    private static void TestPartyRelief()
+    {
+        var p = new PartyPolicy(13, 0, 5, 8, 61, 3, true);
+        var limits = new PartyRelief();
+        Assert(PartyCooperation.Recipient(5, [80, 0, 15, 2]) == 2 &&
+            PartyCooperation.Recipient(5, [0, 0, 0, 0]) == 0 &&
+            PartyCooperation.Recipient(0, [1]) == -1, "prefer least remaining then lowest slot");
+        Assert(!limits.Accept(p, 1, 1, 2, 2, 15, 1) && !limits.Accept(p, 0, 1, 2, 3, 15, 1) &&
+            !limits.Accept(p, 0, 1, 2, 2, 9, 1) && !limits.Accept(p, 0, 1, 2, 14, 15, 1), "reject out of scope");
+        Assert(limits.Accept(p, 0, 1, 2, 2, 15, 1) && !limits.Accept(p, 3, 1, 0, 2, 15, 2) &&
+            limits.Accept(p, 0, 2, 3, 3, 15, 2) && !limits.Accept(p, 0, 1, 2, 2, 15, 9000) &&
+            limits.Accept(p, 0, 3, 2, 2, 15, 9000), "independent grants, no replay or simultaneous use");
+    }
+
+    private static void TestPartySave()
+    {
+        var full = new SaveSlotSnapshot(1, false, 21, "21");
+        var empty = new SaveSlotSnapshot(0, true, 0, "");
+        Assert(PartyCooperation.TryFollowerSlot([full,empty], false, 1, null, 100, out var choice) &&
+            choice == empty, "use local empty slot");
+        Assert(PartyCooperation.TryFollowerSlot([full,empty], true, 21, null, 100, out choice) &&
+            choice == full, "local existing slot");
+        Assert(!PartyCooperation.TryFollowerSlot([full,empty], true, 11, 1, 100, out _) &&
+            !PartyCooperation.TryFollowerSlot([full,full with { Index = 0 }], true, 21, null, 100, out _) &&
+            !PartyCooperation.TryFollowerSlot([full with { FailedRun = true }], true, 21, 1, 100, out _) &&
+            !PartyCooperation.TryFollowerSlot([full,empty], true, 21, 0, 100, out _), "no substitution");
+    }
+
+    private static void TestParty()
+    {
+        var key = PartyPolicy.Fingerprint([27, 11, 51]);
+        Assert(key == PartyPolicy.Fingerprint([51, 11, 27]) && key.Length == 16, "local list order");
+        Assert(PartyPolicy.Fingerprint([1, 1]) == "" && PartyPolicy.Fingerprint([0, 3]) == "" &&
+            PartyPolicy.Fingerprint([1]) == "" && PartyPolicy.Fingerprint([1,2,3,4,5]) == "", "bad party");
+        var p = new PartyPolicy(5, 2, 1, 4, 61, 3, true);
+        var order = new PartyOrder(100000, 1, 51, 100, 0, p);
+        var offer = order.Encode(key);
+        Assert(!PartyOrder.Read(offer.Replace("NF3P3", "NF3P2"), key, 3, 100100, out _), "incompatible protocol");
+        Assert(PartyOrder.Read(offer, key, 3, 100100, out var parsed) && parsed == order, "dispatch round trip");
+        Assert(!PartyOrder.Read(offer, key, 3, 200000, out _) &&
+            !PartyOrder.Read(offer, key, 3, 1000, out _) &&
+            !PartyOrder.Read(offer + " /p", key, 3, 100100, out _) &&
+            !PartyOrder.Read((order with { Last = 201 }).Encode(key), key, 3, 100100, out _), "reject stale or invalid task");
+        var barrier = new PartyBarrier(5);
+        Assert(!barrier.Observe(1, 1, 51, false) && barrier.Observe(0, 1, 51, false) &&
+            !barrier.CanStart(51) && barrier.Observe(2, 1, 51, false) && barrier.CanStart(51), "only participants");
+        Assert(barrier.Observe(2, 2, 0, true) && !barrier.Observe(2, 1, 51, false) &&
+            barrier.Observe(0, 2, 61, true) && barrier.Observe(2, 3, 61, true) &&
+            !barrier.CanStart(61), "two independent pause requests");
+        Assert(barrier.Observe(0, 3, 61, false) && !barrier.CanStart(61) &&
+            barrier.Observe(2, 4, 61, false) && barrier.CanStart(61) && !barrier.CanStart(71), "owners resume");
+        Assert(barrier.Observe(2, 5, 0, true) && barrier.Observe(2, 6, 0, false) &&
+            !barrier.CanStart(71), "cancel does not imply ready");
+        var msg = p.Encode(key);
+        Assert(PartyPolicy.TryRead(msg,key,3,out var read) && read == p, "round trip");
+        foreach (var bad in new[]{msg + "\n/p hi", msg + " ", msg.Replace(" 61 ", " 061 "), msg[..^1]+"2",
+            (p with { Caller = 1 }).Encode(key), (p with { Steel = 2 }).Encode(key), (p with { Participants = 8 }).Encode(key),
+            (p with { Chests = 8 }).Encode(key), (p with { FocusFrom = 201 }).Encode(key), msg.ToLowerInvariant()})
+            Assert(!PartyPolicy.TryRead(bad,key,3,out _), "invalid settings");
+        Assert(!PartyPolicy.TryRead(msg,PartyPolicy.Fingerprint([27,11,52]),3,out _), "changed party");
+        Assert(!p.Focus(60) && p.Focus(61) && !(p with { FocusFrom = 0 }).Focus(200) &&
+            (p with { FocusFrom = 1 }).Focus(1), "focus switch");
+        Assert(p.CanUse(0,2) && !p.CanUse(0,3) && p.CanUse(2,3) && !p.CanUse(2,2)
+            && !p.CanUse(0,1) && p.CanUse(2,1), "independent consumables");
+        for (int n = 2; n <= 4; ++n)
+        for (int mask = 1; mask < (1 << n); ++mask)
+        {
+            var policy = new PartyPolicy(mask, System.Numerics.BitOperations.TrailingZeroCount((uint)mask),mask,mask,1,7,true);
+            Assert(policy.Valid(n), "mixed party");
+            int assigned = 0;
+            for (int room = 0; room < 25; room++)
+                assigned |= 1 << policy.Owner(91, room, (1 << n)-1);
+            Assert(assigned == mask && policy.Owner(91, 1, 0) == -1, "eligible owners only");
+        }
+        var pause = new PartyPause();
+        pause.Pause(61);
+        Assert(pause.Hold(61,true) && pause.Hold(62,false) && pause.Hold(0,false) && !pause.Hold(62,true), "floor resume");
+        pause.Pause(62);
+        pause.Resume();
+        Assert(!pause.Hold(62,true), "manual resume");
+        foreach (uint dungeon in new uint[] {1,2,3,4}.Where(ExtensionDungeonCatalog.Supports))
+        {
+            Assert(FarmingPlan.TryCreate(FarmingMode.DeepProgression, SaveUse.Create, 1, 1, false, false,
+                true, true, false, out var plan, out var error, dungeon), "party plan: " + error);
+            Assert(ExtensionDungeonCatalog.SupportsPlan(plan! with { ExternalSave=true, ExternalSaveCharacter=1, ExternalSaveJob=31 }),
+                "attached plan supported");
+        }
     }
 
     private static void TestPublicManifestAndReleaseFeedRoots()

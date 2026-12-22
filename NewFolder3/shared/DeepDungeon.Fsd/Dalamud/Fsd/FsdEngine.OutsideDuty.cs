@@ -16,8 +16,14 @@ namespace DeepDungeon.Fsd.Dalamud
             string? detailedMapScenarioKey,
             out string error,
             bool resumePausedProgression = false,
-            int completedLoops = 0)
+            int completedLoops = 0,
+            bool partySession = false)
         {
+            if (!partySession && Service.PartyList.Length > 1)
+            {
+                error = "組隊時請使用組隊協作。";
+                return false;
+            }
             _runLogExportNotice = null;
             _runLogExportFailed = false;
 

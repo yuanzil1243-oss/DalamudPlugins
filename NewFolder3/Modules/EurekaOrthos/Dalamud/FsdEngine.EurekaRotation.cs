@@ -19,10 +19,13 @@ internal partial class FsdEngine
 {
     private readonly FsdRotationSettings builtinSettings = new() { Provider = FsdRotationProvider.EurekaBuiltIn };
     private bool builtinEnabled;
-    private uint RotationDungeon => IsRunActive && _ddHost?.Context?.FarmingPlan is { } plan
-        ? plan.DungeonId : _configuration.Farming.DungeonId;
+    private uint RotationDungeon => dispatch?.Order.Dungeon ?? (IsRunActive && _ddHost?.Context?.FarmingPlan is { } plan
+        ? plan.DungeonId : _configuration.Farming.DungeonId);
     private bool EurekaRotationScope => RotationDungeon is >= 1 and <= 4;
-    private bool UseEurekaRotation => _configuration.Rotation.UseBuiltIn(RotationDungeon,false);
+    private bool UseEurekaRotation => _configuration.Rotation.UseBuiltIn(RotationDungeon, false) ||
+        dispatch != null && _configuration.Rotation.Provider == FsdRotationProvider.Custom &&
+        string.IsNullOrWhiteSpace(_configuration.Rotation.CustomEnableCommand) &&
+        string.IsNullOrWhiteSpace(_configuration.Rotation.CustomDisableCommand);
     private int RotationLevel(int level) => Math.Min(level,RotationDungeon switch { 1 => 60, 2 => 70, 3 => 90, _ => 100 });
 
     private bool SetBuiltInEnabled(bool enabled)
@@ -118,7 +121,7 @@ internal partial class FsdEngine
         bool recover = state.CanRecover(now, combat, boss, hasTarget ||
             id != 0 && selected?.GameObjectId == id && !selected.IsDead && selected.CurrentHp > 0 ||
             ctx.ClearingTargetId is > 0 && EnemyChaseHelper.IsAggroedToPlayer(ctx.ClearingTargetId.Value));
-        var lifetime = job.Job == 31
+        var lifetime = job.Job is 25 or 31
             ? state.Lifetime.Observe(hasTarget ? id : 0, selected?.CurrentHp ?? 0, now) : null;
         if (state.Waiting(now,player.IsCasting || manager->ActionQueued) || manager->AnimationLock > .05f) return;
         if (hasTarget && !boss && !EnemyChaseHelper.IsAggroedToPlayer(id) &&
@@ -165,6 +168,25 @@ internal partial class FsdEngine
             player.CurrentHp / (float)Math.Max(1u,player.MaxHp),
             hasTarget && selected!.IsCasting && selected.TargetObjectId == player.GameObjectId,
             now < state.WildfireUntil,ctx.Duty.Floor,lifetime);
+        if (job.Job == 25 && hasTarget && combat && !sealedAbilities && remaining >= .75f)
+        {
+            var source = ctx.Encounters.Read();
+            uint territory = Service.ClientState.TerritoryType;
+            var utc = DateTime.UtcNow;
+            var main = BlackMageImpact.Read(source.Encounter, territory, player.Position, player.MaxHp, id, utc);
+            var local = BlackMageImpact.Read(source.LocalHazards, territory, player.Position, player.MaxHp, id, utc);
+            var mob = selected!;
+            bool aimed = mob.IsCasting && mob.CastTargetObjectId == player.GameObjectId;
+            // Long direct casts may not have a ground footprint in the mechanic feed.
+            bool direct = aimed && mob.TotalCastTime >= 2.5f &&
+                mob.TotalCastTime - mob.CurrentCastTime is >= .25f and <= 3f;
+            frame = frame with
+            {
+                UnderAttack = aimed || mob.TargetObjectId == player.GameObjectId || EnemyChaseHelper.IsAggroedToPlayer(id),
+                IncomingImpact = main.Other || local.Other,
+                ThreatFromTarget = main.Target || local.Target || direct
+            };
+        }
         if (job.Job == 31 && hasTarget && combat && !boss && !sealedAbilities &&
             remaining >= .65f && frame.Weaves < (frame.ShortGcd ? 1 : 2) && Machinist.ShortTarget(frame))
         {
@@ -251,6 +273,7 @@ internal partial class FsdEngine
             else if (data.CastType != 1 && !(mch && adjusted is 25788 or 2890 or 36979 or 36980 or 36981 or 36982)
                 && !(adjusted == 36989 && RotationDungeon == 4)) return null;
         }
+        bool reassembledBefore = player.ClassJob.RowId == 31 && player.StatusList.Any(s => s.StatusId == 851);
         var feet = player.Position;
         var accepted = leyLines
             ? data.CastType == 7 && manager->UseActionLocation(ActionType.Action,adjusted,0xE0000000UL,&feet,0,0)
@@ -276,7 +299,7 @@ internal partial class FsdEngine
         else state.NextCheck=now+180;
         _ddHost?.FloorController.RecordReplayEvent("eureka-rotation-action",new { floor=state.Floor,
             requested=spell.Id,adjusted,aim=spell.Aim.ToString(),target=target.GameObjectId,
-            accepted, moving, mp=player.CurrentMp, area });
+            accepted, moving, mp=player.CurrentMp, area, player.Level, spell.Ability, reassembledBefore });
         return accepted;
     }
 }

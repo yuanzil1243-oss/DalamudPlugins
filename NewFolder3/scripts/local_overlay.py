@@ -16,6 +16,12 @@ import tempfile
 from local_version import ROOT, check, make_version
 
 HOOKS = {
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/GameState/DutyState.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Helpers/PomanderManager.cs',
+ 'shared/DeepDungeon.Fsd/Core/ProgressionItemPolicy.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ChaseMobsOp.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/FsdEngine.OutsideDuty.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Navigation/VNav.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteSearchBoundary.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Helpers/RecoveryPotionHelper.cs',
  'YAxisAdjustController.cs',
@@ -111,7 +117,7 @@ def additions(root):
     files=[root/n for n in ['shared/DeepDungeon.Fsd/Core/UOrthosSilverChestOvercapPolicy.cs', 'shared/DeepDungeon.Fsd/MechanicRuntime/Hosting/Encounters/EurekaKnightFollowup.cs', 'tests/NewFolder3.ContractTests/OptionalDungeonEntryTests.cs', 'tests/NewFolder3.ContractTests/UOrthosSilverChestOvercapTests.cs']]
     for folder in ('Modules','LocalExtensions','DetailedMaps','scripts','licenses','tests/NewFolder3.SpeedChecks','tests/NewFolder3.ForcedMovementChecks'):
         files += relative_files(root,folder)
-    for name in ('本地扩展壳与更新规则.md','使用与换版说明.md','验收记录.md','聚魔柄循环移植与验收.md'):
+    for name in ('本地扩展壳与更新规则.md','使用与换版说明.md','验收记录.md','聚魔柄循环移植与验收.md','组队模式方案与逻辑.md','组队模式验收.md'):
         if (root/'docs'/name).is_file():files.append(root/'docs'/name)
     for name in ('Directory.Build.targets','tests/NewFolder3.ContractTests/ContinuationFeatureTests.cs',
         'tests/NewFolder3.ContractTests/FreeExplorationTests.cs','tests/NewFolder3.ContractTests/LocalFeatureTests.cs',

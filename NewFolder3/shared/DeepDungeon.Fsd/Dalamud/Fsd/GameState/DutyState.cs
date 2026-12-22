@@ -21,7 +21,12 @@ namespace DeepDungeon.Fsd.Dalamud.GameState
 		public uint DungeonId { get; private set; }
 		public byte Floor { get; private set; }
 		public int HoardCount { get; private set; }
-		public bool PassageOpen { get; private set; }
+		private bool passageOpenObserved;
+        public bool PassageOpen
+        {
+            get => passageOpenObserved && Runtime.PartyScenario.Current?.BlockPassage != true;
+            private set => passageOpenObserved = value;
+        }
 		public bool IsBossFloor { get; private set; }
 		public bool IsTransporting { get; private set; }
 		public bool IsTransitioning { get; private set; }

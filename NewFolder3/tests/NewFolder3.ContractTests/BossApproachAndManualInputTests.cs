@@ -53,6 +53,31 @@ internal static class BossApproachAndManualInputTests
             Require(p.ShouldWait(start.AddSeconds(3), true, true, false, true));
             Require(p.ShouldWait(start.AddMilliseconds(3500), true, false, false, true));
         });
+        Check("boss-items-hold-between-confirmations-but-not-after-last", () =>
+        {
+            var p = new BossApproachPreparation();
+            for (int i = 0; i < 4; i++)
+            {
+                var sent = start.AddSeconds(3 * i);
+                Require(p.ShouldWait(sent, true, true, false, false));
+                Require(!p.ShouldWait(sent.AddSeconds(1), true, false, false, false));
+                Require(p.WaitForDispatch(sent.AddSeconds(1), i < 3) == (i < 3));
+                Require(p.WaitForDispatch(sent.AddMilliseconds(2999), i < 3) == (i < 3));
+            }
+        });
+        Check("boss-rejected-item-cannot-stall-and-combat-resets-wait", () =>
+        {
+            var p = new BossApproachPreparation();
+            Require(!p.WaitForDispatch(start, false));
+            Require(p.WaitForDispatch(start, true));
+            Require(p.WaitForDispatch(start.AddSeconds(3), true));
+            Require(!p.WaitForDispatch(start.AddSeconds(4), true));
+            Require(!p.WaitForDispatch(start.AddSeconds(6), true));
+            Require(!p.ShouldWait(start.AddSeconds(7), false, true, true, true));
+            Require(p.WaitForDispatch(start.AddSeconds(8), true));
+            p.Reset();
+            Require(p.WaitForDispatch(start.AddSeconds(13), true));
+        });
         Check("manual-input-owns-every-held-frame-and-resumes-after-release", () =>
         {
             var p = new ManualNavigationYield();

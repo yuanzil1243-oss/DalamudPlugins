@@ -85,7 +85,7 @@ internal sealed partial class FarmingScenario
         return true;
     }
 
-    private static unsafe bool TryReadFailureResult(out AtkUnitBase* result, out AtkResNode* buttonNode)
+    internal static unsafe bool TryReadFailureResult(out AtkUnitBase* result, out AtkResNode* buttonNode)
     {
         buttonNode = null;
         if (!DeepDungeonUi.TryGetVisibleAddon("DeepDungeonResult", out result) || !result->IsAddonAndNodesReady()) return false;

@@ -85,12 +85,16 @@ internal sealed class MachinistAdapter : IEurekaJobAdapter
         bool Has(uint id) => player.StatusList.Any(s => s.StatusId == id);
         bool Ready(uint id, ulong target) => am->GetAdjustedActionId(id) == id &&
             am->GetActionStatus(FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action,id,target) == Service.ActionStatus_Ready;
+        bool OffCooldown(uint id) => !am->IsRecastTimerActive(
+            FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, id);
         ulong enemy = Service.TargetManager.Target?.GameObjectId ?? 0;
         return policy.Choose(frame,new(gauge.Heat,gauge.Battery,gauge.IsOverheated,gauge.IsRobotActive,
             Has(3864),Has(3865),Has(3866),Has(851),am->Combo.Timer > 0 ? am->Combo.Action : 0,
             Ready(17209,player.GameObjectId),frame.Level >= 45 && Ready(2878,enemy),
-            Has(3865) || frame.Level >= 58 && am->GetCurrentCharges(16498) > 0 ||
-            frame.Level >= 76 && am->GetCurrentCharges(16500) > 0 ||
-            frame.Level >= 90 && am->GetCurrentCharges(25788) > 0));
+            frame.Level >= 96 && frame.Dungeon == 4 && Has(3865) ||
+            frame.Level >= 58 && (OffCooldown(16498) || frame.Level >= 94 && am->GetCurrentCharges(16498) > 0) ||
+            frame.Level >= 76 && OffCooldown(16500) ||
+            frame.Level >= 90 && !Has(3865) && OffCooldown(25788),
+            frame.Level is >= 10 and < 58 && OffCooldown(2872)));
     }
 }

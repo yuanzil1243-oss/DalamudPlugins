@@ -8,6 +8,7 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
     public uint Job => 25;
     public bool Supports(int level) => level is >= 81 and <= 100;
 
+    public const uint Manaward = 157, Addle = 7560;
     public const uint LeyLines = 3573, Transpose = 149, Manafont = 158, Swiftcast = 7561, Triplecast = 7421;
     private const uint Fire3 = 152, Blizzard3 = 154, Blizzard4 = 3576, Fire4 = 3577, Despair = 16505,
         Thunder3 = 153, Thunder4 = 7420, Xenoglossy = 16507, Foul = 7422, UmbralSoul = 16506,
@@ -34,10 +35,15 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         bool canWeave = f.InCombat && !f.AbilitySealed;
         if (canWeave && f.GcdLeft >= .75f)
         {
-            if (f.Level >= 91 && f.UnderAttack)
+            if (f.Dungeon is 3 or 4 && f.Weaves < (f.ShortGcd ? 1 : 2))
             {
-                if (f.PlayerHp < .75f) yield return new(157,EurekaAim.Self,true);
-                yield return new(7560,Ability:true);
+                // Ignore a dying mob's cast, but still protect low HP and impacts from other sources.
+                bool dying = !f.Boss && (f.TargetSeconds is float seconds ? seconds < 4 : f.HpRatio < .15f);
+                bool protect = f.IncomingImpact || f.ThreatFromTarget && !dying;
+                if (protect || f.UnderAttack && f.PlayerHp < .65f)
+                    yield return new(Manaward,EurekaAim.Self,true);
+                if (f.ThreatFromTarget && !dying)
+                    yield return new(Addle,Ability:true);
             }
             if (f.Boss && !f.Moving && f.Level >= 91)
                 yield return new(LeyLines,EurekaAim.Self,true);

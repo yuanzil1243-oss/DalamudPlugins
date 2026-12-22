@@ -92,7 +92,10 @@ internal sealed partial class FloorExplorationController
             ReadProgressionStock(dd, FloorInitPlanner.StrengthPomanderSlotIndex, HasLocalPlayerStatus(StrengthStatusId)),
             DungeonId == 4 ? ReadProgressionStock(dd, FloorInitPlanner.HastePomanderSlotIndex,
                 HasLocalPlayerStatus(PtHasteStatusId) || _pomanderManager.IsActive(FloorInitPlanner.HastePomanderSlotIndex)) : default);
-        var decision = ProgressionItemPolicy.Decide(snapshot);
+        bool hohMachinist = DungeonId == 2 && lastFloor == 100 && Service.LocalPlayer?.ClassJob.RowId == 31;
+        bool abilitySealed = hohMachinist && (dd->DeepDungeonBanId == 6 ||
+            Service.LocalPlayer?.StatusList.Any(s => s.StatusId == 1092) == true);
+        var decision = ProgressionItemPolicy.Decide(snapshot, hohMachinist, abilitySealed);
 #if NEWFOLDER3_U_MODULE
         if (DungeonId == 3 && DeepDungeon.Fsd.Core.EurekaOrthos.EurekaRuntime.Enabled)
             decision = DeepDungeon.Fsd.Core.EurekaOrthos.EurekaStrengthPolicy.Choose(Floor, snapshot);

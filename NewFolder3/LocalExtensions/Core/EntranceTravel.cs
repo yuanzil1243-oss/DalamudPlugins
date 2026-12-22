@@ -4,6 +4,15 @@ namespace DeepDungeon.Fsd.Core;
 
 public readonly record struct EntranceRoute(uint Territory, uint Crystal, string Name, Vector3 Entrance)
 {
+    public static string? RecoveryProvider((string Name, bool Loaded, bool Eligible)[] plugins)
+    {
+        if (plugins.Any(p => p.Loaded)) return null;
+        var cn = plugins.Where(p => p.Name == "vnavmesh CN").ToArray();
+        if (cn.Length != 0) return cn.Length == 1 && cn[0].Eligible ? cn[0].Name : null;
+        return plugins.Length == 1 && plugins[0] is { Name: "vnavmesh", Eligible: true }
+            ? "vnavmesh" : null;
+    }
+
     // CN Level rows for the four entrance ENpcs. Live NPC positions take precedence.
     public static EntranceRoute? For(uint dungeon) => dungeon switch
     {

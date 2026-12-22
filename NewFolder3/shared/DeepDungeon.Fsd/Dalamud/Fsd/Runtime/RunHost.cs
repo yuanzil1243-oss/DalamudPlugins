@@ -189,6 +189,12 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 			if (!_isFsdMode)
 				return;
 
+            if (Service.PartyList.Length > 1 && _attachedScenario is not PartyScenario)
+            {
+                StopFsd("party-requires-explicit-session");
+                return;
+            }
+            if (_attachedScenario is PartyScenario group && group.TryWipeWindow()) return;
             if (_attachedScenario is Scenarios.FarmingScenario failureScenario && failureScenario.TryHandleFailureResult()) return;
 
 			if (_context is { Duty.StateReadFailed: true } context)
@@ -238,6 +244,18 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 				MarkPlayerDeathFatalIfObserved();
 				StopInDutyMovementAfterDutyExit();
 				_attachedScenario.Update(framework);
+                if (_attachedScenario is PartyScenario party)
+                {
+                    if (party.IsComplete) { StopFsd("party-finished", new { party.State }); return; }
+                    if (party.Held && !party.Travelling)
+                    {
+                        _floorController.SuspendBossMovement();
+                        _floorController.CancelActiveMovement();
+                        _context.Navigator.CancelAll();
+                        _context.CombatAssist.Suspend();
+                        return;
+                    }
+                }
 
 				_lastStatus = _context.StatusLine ?? string.Empty;
 				_lastStatusIsError = _context.StatusIsError;
@@ -267,7 +285,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
                         _lastStatus = _context.StatusLine ?? string.Empty;
                         _lastStatusIsError = _context.StatusIsError;
                         if (terminalExit == TerminalRewardExitAction.Wait) return;
-                        if (_context.DutyCompletionObserved && !_context.TerminalRewardsRequired &&
+                        if (_attachedScenario is not PartyScenario && _context.DutyCompletionObserved && !_context.TerminalRewardsRequired &&
                             !_context.DutyFailureObserved && !_context.AttemptAborted && !_context.StatusIsError)
                             _multiLoopDriver.IncrementLoop();
                         StopFsd("terminal-reward-confirmed", new { floor = _context.Duty.Floor, dungeonId = _context.Duty.DungeonId });
@@ -391,7 +409,8 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 		_inDutyControllersActive = true;
 		bool wasLeaving = _exit.IsLeaveActive;
 
-		if (assistActive)
+		if (assistActive && (_attachedScenario is not PartyScenario ||
+            _context.DutyCompletionObserved && !_context.DutyFailureObserved && !_context.TerminalRewardsRequired))
 		{
 			try
 			{
@@ -754,6 +773,13 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 				return;
 
             context.MarkDutyFailed();
+            if (_attachedScenario is PartyScenario)
+            {
+                context.EntryReadyForDuty = false;
+                context.StatusLine = "組隊失敗，等待結算並保留存檔。";
+                _floorController.CancelActiveMovement();
+                return;
+            }
             if (context.TryHoldFailedAttempt("攻略失敗"))
             {
                 _floorController.CancelActiveMovement();

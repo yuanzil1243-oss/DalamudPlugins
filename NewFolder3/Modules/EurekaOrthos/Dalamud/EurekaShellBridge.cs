@@ -24,12 +24,12 @@ internal sealed class EurekaShellBridge(FarmingPlan plan) : IExtensionDungeonAtt
         : Service.LocalPlayer is not { IsDead: false } || Service.PlayerState.ContentId == 0 || Service.LocalPlayer.ClassJob.RowId == 0
             ? "等待角色存活且资料载入完成。"
         : Service.LocalPlayer.ClassJob.Value.Role is not (3 or 4 or 5) ? "当前U宫模块需要远程职业。"
-        : Service.PartyList.Length > 1 ? "U宫仅支持单人。" : null;
+        : Service.PartyList.Length > 1 && PartyScenario.Current == null ? "U宫仅支持单人。" : null;
 
     public bool Validate(RunContext context, out string error)
     {
         error = !EurekaRuntime.Enabled ? "U宫模块已关闭；保留存档并停止。"
-            : Service.PartyList.Length > 1 ? "队伍已变更；保留存档并停止。"
+            : Service.PartyList.Length > 1 && PartyScenario.Current == null ? "队伍已变更；保留存档并停止。"
             : Service.PlayerState.ContentId != 0 && Service.PlayerState.ContentId != plan.ExternalSaveCharacter ||
                 Service.LocalPlayer is { } player && player.ClassJob.RowId != 0 && player.ClassJob.RowId != plan.ExternalSaveJob
                 ? "角色或职业已变更；保留存档并停止。" : string.Empty;

@@ -21,6 +21,14 @@ internal static class EurekaFloorEscapeChecks
         var terrain = new NavBitmap(map, key, flags);
         EncounterPlanningSnapshot Snapshot(DateTime at, params EncounterHazard[] hazards) => new(1102, 0, 0, at,
             default, 0, false, false, new(300, -375), new ArenaBoundsSquare(30), hazards, [], [], []) { UsesDutyTerrain = true };
+        var imminent = cast with { Activation=now.AddSeconds(2) };
+        (bool, bool) Danger(EncounterHazard h, int age=0) => BlackMageImpact.Read(
+            Snapshot(now.AddMilliseconds(-age),h),1102,new(position.X,0,position.Y),10000,1,now);
+        Check(Danger(imminent)==(false,true) && Danger(imminent with {SourceId=2})==(true,false),
+            "mitigation source identity");
+        Check(Danger(imminent,501)==default && Danger(imminent with {Predicted=true})==default &&
+            Danger(cast)==default && Danger(imminent with {Shape=new SDCircle(new(0,0),1)})==default,
+            "skip stale, hypothetical, early and avoided impacts");
         NavigationRequest Request(DateTime at, Vector2 atPosition, EncounterPlanningSnapshot snapshot) =>
             new(at, atPosition, new(enemy.X, enemy.Z), 15, 12, terrain, snapshot)
             { Observation = new(atPosition, Vector2.Zero, at, NavigationMotion.Instant) };

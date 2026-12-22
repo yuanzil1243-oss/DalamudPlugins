@@ -39,7 +39,7 @@ internal partial class FsdEngine
 
     private void UpdateAeLifecycle()
     {
-        if (!IsRunActive || EffectiveRotation.Provider != FsdRotationProvider.AEAssist ||
+        if (!IsRunActive || Runtime.PartyScenario.Current?.Held == true || EffectiveRotation.Provider != FsdRotationProvider.AEAssist ||
             !_currentDeepDungeonState.IsInDuty || !_currentDeepDungeonState.IsInDeepDungeonTerritory)
         {
             RestoreAeOutput();

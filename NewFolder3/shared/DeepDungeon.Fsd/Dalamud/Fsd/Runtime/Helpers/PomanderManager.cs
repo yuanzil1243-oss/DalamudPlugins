@@ -28,6 +28,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Helpers
 		/// </summary>
 		public unsafe bool Use(uint pomanderSlotIndex)
 		{
+            if (PartyScenario.Current?.MayUse(pomanderSlotIndex) == false) return false;
 			if (!CanDispatchItemRequest() || !TryGetDeepDungeon(nameof(Use), out var dd))
 				return false;
 
@@ -36,6 +37,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Helpers
 
 		public unsafe bool IsUsable(uint pomanderSlotIndex)
 		{
+            if (PartyScenario.Current?.MayUse(pomanderSlotIndex) == false) return false;
 			if (!TryGetDeepDungeon(nameof(IsUsable), out var dd))
 				return false;
 
@@ -78,6 +80,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Helpers
 
 		public unsafe int GetStoneCount(byte stoneId)
 		{
+            if (PartyScenario.Current?.SharedItems == false) return 0;
 			if (!TryGetDeepDungeon(nameof(GetStoneCount), out var dd))
 				return 0;
 
@@ -97,6 +100,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Helpers
 		/// </summary>
 		public unsafe bool UseStone(byte stoneId)
 		{
+            if (PartyScenario.Current?.SharedItems == false) return false;
 			if (!CanDispatchItemRequest() || !TryGetDeepDungeon(nameof(UseStone), out var dd))
 				return false;
 

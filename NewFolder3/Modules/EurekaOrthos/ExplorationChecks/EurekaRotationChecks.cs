@@ -152,6 +152,26 @@ internal static class EurekaRotationChecks
         state.Reset(3);
         Check(state.RecentGcd(7600)==0,"no cross-floor receipt");
         var actions=data.GetExcelSheet<Lumina.Excel.Sheets.Action>()!;
+        Check(actions.GetRow(157).CanTargetSelf && actions.GetRow(7560).CanTargetHostile,"mitigation targets");
+        foreach (int level in new[]{81,90,91,100})
+        {
+            var hit = f with {Level=level, Dungeon=level<=90 ? 3u : 4u, GcdLeft=1.6f, UnderAttack=true};
+            uint[] Mitigation(EurekaCombatFrame frame) => blm.Choose(frame,fire)
+                .Where(x=>x.Id is 157 or 7560).Select(x=>x.Id).ToArray();
+            Check(Mitigation(hit with {PlayerHp=.64f}).SequenceEqual(new uint[]{157}) &&
+                Mitigation(hit with {PlayerHp=.65f}).Length==0 &&
+                Mitigation(hit with {PlayerHp=.3f,UnderAttack=false}).Length==0,"low HP must be threatened");
+            var danger = hit with {ThreatFromTarget=true};
+            Check(Mitigation(danger).SequenceEqual(new uint[]{157,7560}) &&
+                Mitigation(hit with {IncomingImpact=true}).SequenceEqual(new uint[]{157}),"pre-shield and correct Addle caster");
+            Check(Mitigation(danger with {TargetSeconds=2}).Length==0 &&
+                Mitigation(danger with {TargetSeconds=2,PlayerHp=.5f}).SequenceEqual(new uint[]{157}) &&
+                Mitigation(danger with {Boss=true,TargetSeconds=2}).Length==2,"dying mob and boss distinction");
+            Check(Mitigation(danger with {GcdLeft=.5f}).Length==0 &&
+                Mitigation(danger with {Weaves=2}).Length==0 &&
+                Mitigation(danger with {AbilitySealed=true}).Length==0 &&
+                Mitigation(danger with {InCombat=false}).Length==0,"mitigation weave, seal and combat gates");
+        }
         foreach (int level in Enumerable.Range(81,10))
         {
             var empty=f with { Level=level, Mp=0, GcdLeft=1.4f };
@@ -259,6 +279,16 @@ internal static class EurekaRotationChecks
         Check(Offers(dying with {AfterWildfire=true},17209,burst),"finish committed pair");
         Check(Offers(dying,36978,burst with {Overheated=true}),"continue active overheat");
         var high=hoh with {Floor=81,TargetSeconds=12};
+        Check(Offers(high with {Floor=99},2878,burst) && Offers(high with {Dungeon=1,Floor=199},2878,burst)
+            && !Offers(high with {Dungeon=1,Floor=189},2878,burst),"reward floors need no wildfire");
+        var lowMch = high with {Dungeon=1, Level=40};
+        var tools = burst with {ToolReady=false, Combo=2868};
+        Check(Offers(lowMch,2876,tools) && !Offers(high,2876,tools) && Offers(high,2876,burst),"prepare by sync level");
+        Check(Offers(lowMch,2876,tools with {Combo=0,HotShotReady=true}) &&
+            !Offers(lowMch,2876,tools with {Combo=0}),"hot shot preparation");
+        Check(mch.Choose(lowMch,tools with {Reassembled=true}).First(x=>!x.Ability).Id==2873,"prepared clean shot");
+        Check(!Offers(lowMch with {Level=20},2876,tools) &&
+            Offers(lowMch with {Level=20},2876,tools with {Combo=2866}),"early slug shot");
         Check(Offers(high,2878,burst) && !Offers(high with {Floor=89},2878,burst) &&
             !Offers(high with {Floor=98,Dungeon=3},2878,burst),"reserve for boss");
         Check(!Offers(high with {TargetSeconds=null},2878,burst) && !Offers(high with {TargetSeconds=9},2878,burst),"require lifetime evidence");

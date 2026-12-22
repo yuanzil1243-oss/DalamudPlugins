@@ -162,6 +162,8 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 
     // Existing hate is an obligation, even for a mob we would not voluntarily pull.
     internal bool IsNewCombatTargetAllowed(IBattleChara target) =>
+        (PartyScenario.Current is not { FocusFollower: true } team ||
+            team.FocusTarget == target.GameObjectId || Floor.EnemyChaseHelper.IsAggroedToPlayer(target.GameObjectId)) &&
 #if NEWFOLDER3_U_MODULE
         (EurekaCombatGate.Allows(this, target) || Floor.EnemyChaseHelper.IsAggroedToPlayer(target.GameObjectId)) &&
 #endif

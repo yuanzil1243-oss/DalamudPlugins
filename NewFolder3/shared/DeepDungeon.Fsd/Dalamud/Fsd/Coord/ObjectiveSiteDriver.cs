@@ -602,6 +602,8 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
             var name = purpose.ToString();
             foreach (var (room, pos) in _anchors)
             {
+                if (purpose == RoomIntelPurpose.Discovery && Runtime.PartyScenario.Current?.Owns(room) == false)
+                    continue;
                 if ((excludeSpawn && room == spawnRoom) ||
                     fk.IsIntelCompleted(room, purpose))
                     continue;
@@ -626,6 +628,7 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
                 _ => policy.OpenBronze
             };
             if (!enabled || entry.Resolved || entry.InteractionTimedOut || entry.CapacityBlocked) continue;
+            if (Runtime.PartyScenario.Current?.Owns(entry.RoomIndex) == false) continue;
             if (entry.Kind == FloorChestKind.Silver && !_silverSafe ||
                 entry.SeenSequence == evidence.RefreshSequence && !entry.Object.IsTargetable)
             {

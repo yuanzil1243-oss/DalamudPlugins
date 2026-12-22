@@ -9,7 +9,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Scenarios;
 
 internal sealed partial class FarmingScenario
 {
-    private bool travelComplete, atDestination;
+    private bool travelComplete, atDestination, meshRecoveryAttempted;
     private long? travelStart, teleportSent, meshWait, absentSince;
     private NavigationHelper? entranceNav;
     private long? ferryStarted;
@@ -130,6 +130,22 @@ internal sealed partial class FarmingScenario
         if (!moveHelper.VNav.NavmeshReady())
         {
             meshWait ??= now;
+            if (!meshRecoveryAttempted && now - meshWait >= 5000 && !moveHelper.VNav.HasProvider)
+            {
+                meshRecoveryAttempted = true;
+                try
+                {
+                    var provider = EntranceRoute.RecoveryProvider(Service.PluginInterface.InstalledPlugins
+                        .Where(p => p.InternalName == "vnavmesh")
+                        .Select(p => (p.Name, p.IsLoaded, !p.IsDev && !p.IsBanned && !p.IsOutdated)).ToArray());
+                    if (provider != null)
+                        Service.CommandManager.ProcessCommand($"/xlenableplugintemp \"{provider}\"");
+                }
+                catch (Exception ex)
+                {
+                    Service.Log.Warning(ex, "Entrance navigation recovery failed");
+                }
+            }
             if (now - meshWait > 90000) return Fail("入口導航網格未就緒，請檢查 vnavmesh。");
             ctx.StatusLine = "等待入口導航網格。";
             return false;

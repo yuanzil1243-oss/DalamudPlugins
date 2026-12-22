@@ -6,7 +6,8 @@ public readonly record struct EurekaCombatFrame(int Level, int Mp, int MaxMp, bo
     float DotSeconds, bool AllowArea, bool IdleRecovery, float GcdLeft, uint RecentGcd = 0, bool AwaitingFireProc = false,
     bool LastParadoxInIce = false, uint Dungeon = 3, int Weaves = 0, bool ShortGcd = false,
     bool Interruptible = false, float PlayerHp = 1, bool UnderAttack = false, bool AfterWildfire = false,
-    int Floor = 0, float? TargetSeconds = null, bool HasEngagedFollowup = false);
+    int Floor = 0, float? TargetSeconds = null, bool HasEngagedFollowup = false,
+    bool IncomingImpact = false, bool ThreatFromTarget = false);
 
 public enum EurekaAim { Target, Self, Area }
 public readonly record struct EurekaSpell(uint Id, EurekaAim Aim = EurekaAim.Target, bool Ability = false,

@@ -89,6 +89,8 @@ namespace DeepDungeon.Fsd.Dalamud.moveHelper
 			return null;
         }
 
+        public static bool HasProvider => TryGetIsReady() != null;
+
         public static bool NavmeshReady()
         {
             try

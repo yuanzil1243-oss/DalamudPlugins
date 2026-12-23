@@ -73,7 +73,7 @@ internal sealed class FsdWindow : Window
             ImGui.EndTabItem();
         }
 
-        if (ImGui.BeginTabItem("組隊"))
+        if (ImGui.BeginTabItem("組隊（測試）###NF3PartyTab"))
         {
             try { _application.DrawPartyPanel(); }
             finally { ImGui.EndTabItem(); }

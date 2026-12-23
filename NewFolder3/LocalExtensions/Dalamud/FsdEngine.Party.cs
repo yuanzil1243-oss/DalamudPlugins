@@ -92,10 +92,16 @@ internal partial class FsdEngine
         ImGui.PushID("NF3Party");
         try
         {
-            ImGui.TextUnformatted("組隊協作（測試）");
-            ImGui.Separator();
-            ImGui.TextWrapped("建議使用 4 名遠程 DPS。組隊模式尚未適配正攻（不使用飛天遁地的常規地面打法）。");
-            ImGui.TextWrapped("沿用本機地宮循環設定。未設定外部循環時嘗試內置循環（四宮機工士，U 宮及妖宮亦支援黑魔）。小隊隊長統一啟動。隊員自動響應，倒地時優先安全救援。暫停只影響下次入場。");
+            ImGui.TextWrapped("測試模式 · 支援 2–4 人，建議 4 名遠程 DPS。尚未適配正攻，請留意入場、救援與續打狀態。");
+            if (ImGui.CollapsingHeader("首次使用與操作指引", ImGuiTreeNodeFlags.DefaultOpen))
+            {
+                ImGui.TextWrapped("1. 全隊使用同版 NF3，組好小隊並到同一地宮入口。各自確認輸出循環，使用內置循環時請關閉外部循環。");
+                ImGui.TextWrapped("2. 隊員保持「允許自動響應」即可。隊長在 FSD 選好地宮，回本頁核對名單，必要時點「識別小隊」。調度訊息會顯示在小隊頻道。");
+                ImGui.TextWrapped("3. 隊長選擇參與者、帶隊者及兩種強化的使用者。集火起始層填 0 表示分打，填 1 表示全程集火。可另選分房搜箱。");
+                ImGui.TextWrapped("4. 核對起始層和目標層，續打時勾選「使用既有存檔」。隊長點「開始組隊任務」，等全員就緒。只發設定不會啟動。");
+                ImGui.TextWrapped("若卡在等待，先核對隊頻、隊員和選檔視窗，再點「重送狀態」。本層手動會在換層後恢復；暫停由發起人解除，僅影響下次入場。");
+            }
+            ImGui.TextWrapped("內置循環支援四宮機工士、U 宮與妖宮黑魔法師。");
             ImGui.Spacing();
             DrawDispatch();
             if (PartyScenario.Current is { } active)
@@ -129,7 +135,6 @@ internal partial class FsdEngine
                     if (!partyListening) return;
                 }
                 ImGui.Spacing();
-            DrawDispatch();
                 ImGui.Separator();
                 ImGui.TextUnformatted("隊員分工");
                 var p = partySettings;
@@ -152,7 +157,6 @@ internal partial class FsdEngine
                     steel = PartyBit("強化防禦", steel, bit);
                     ImGui.EndDisabled();
                     ImGui.Spacing();
-            DrawDispatch();
                     ImGui.PopID();
                 }
                 ImGui.Separator();
@@ -170,7 +174,6 @@ internal partial class FsdEngine
                 boxes = PartyBit("銅", boxes, 4);
                 partySettings = new(members, caller, members & strength, members & steel, Math.Clamp(focus, 0, 200), boxes, split);
                 ImGui.Spacing();
-            DrawDispatch();
                 ImGui.Separator();
                 ImGui.TextWrapped("僅分享設定不會啟動。自動調度請使用下方開始。也可手動設定。");
                 ImGui.BeginDisabled(Environment.TickCount64 < partyShareAfter || PartySelf < 0 || !partySeats[PartySelf].Leader);

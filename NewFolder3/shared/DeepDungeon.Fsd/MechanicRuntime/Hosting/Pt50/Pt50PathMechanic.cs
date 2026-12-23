@@ -43,6 +43,7 @@ public sealed partial record EncounterResidenceHazard(ShapeDistance UnsafeRegion
         branch.WindAt = double.PositiveInfinity;
         ref var state = ref branch.Residence;
         state.Reported = state.Active && state.Deadline <= start;
+        branch.SandExpired = state.Reported;
         return state.Reported;
     }
 
@@ -52,6 +53,9 @@ public sealed partial record EncounterResidenceHazard(ShapeDistance UnsafeRegion
         ref var state = ref branch.Residence;
         var wasImmune = state.Immune;
         var result = EncounterResidenceRules.Advance(ref state, this, from, to, start, end);
+        // Reaching a rock later clears Reported for the next crossing, but cannot
+        // undo an earlier lethal timeout on this simulated route.
+        branch.SandExpired |= result.Hits != 0;
         if (wasImmune && !state.Immune && start >= branch.WindAt)
             branch.WindSlack = Math.Min(branch.WindSlack, end - state.ImmunityExit - branch.WindAt);
         return new(result.Hits, result.Exposure, result.FirstViolation, UnsafeRegion);
@@ -107,5 +111,6 @@ public sealed partial record EncounterResidenceHazard(ShapeDistance UnsafeRegion
 internal partial struct MechanicBranchState
 {
     internal EncounterResidenceState Residence;
+    internal bool SandExpired;
     internal double WindAt, WindSlack;
 }

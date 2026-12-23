@@ -131,7 +131,10 @@ internal partial class FsdEngine
         bool avoidingThump = RotationDungeon == 3 && ctx.Duty.Floor is >= 71 and <= 79 &&
             EurekaFloorEscape.ExposedToThump(ctx.Encounters.Read().Encounter,
                 new(player.Position.X,player.Position.Z), DateTime.UtcNow) != 0;
-        bool moving = avoidingThump || UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
+        // While crossing sand, even a short stop to settle on a rock must not start a hard cast.
+        bool crossingSand = RotationDungeon == 4 && dd->Floor == 50 && job.Job == 25 &&
+            player.StatusList.Any(s => s.StatusId == 567);
+        bool moving = avoidingThump || crossingSand || UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
             (motion.Speed > .1f || motion.HasInput);
         bool sealedAbilities = !boss && (dd->DeepDungeonBanId == 6 || player.StatusList.Any(s=>s.StatusId==1092));
         bool area = false;

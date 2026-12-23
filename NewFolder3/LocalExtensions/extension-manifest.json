@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "upstreamVersion": "0.7.55.25",
   "upstreamCommit": "0784c86668e547380baac8d37adc547369dab3ac",
-  "localRevision": 17,
+  "localRevision": 18,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2517",
+  "localVersion": "0.7.55.2518",
   "features": [
+    "pt50-sand-reset-before-wind-and-party-preview-guide",
     "party-nf3p3-dispatch-exploration-rescue-preview",
     "orthos-pt-black-mage-mitigation",
     "boss-prepare-items-before-pull",

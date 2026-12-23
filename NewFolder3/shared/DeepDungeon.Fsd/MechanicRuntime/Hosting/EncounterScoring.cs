@@ -54,7 +54,7 @@ internal static class EncounterScoring
         var score = new PlanScore(s.Failures, soft, s.Travel, s.ImpactMarginShortfall, s.GeometryFailures, s.Exposure)
         {
             FirstViolation = s.FirstViolation,
-            ProjectedDeath = s.RemainingHealth is <= 0,
+            ProjectedDeath = s.RemainingHealth is <= 0 || s.Mechanic.SandExpired,
             KnownDamage = (request.Snapshot.DamageBudget - s.RemainingHealth).GetValueOrDefault(),
             UnknownDamageHits = s.UnknownDamageHits,
             MovedBeforeContactResolved = s.MovedBeforeContactResolved,

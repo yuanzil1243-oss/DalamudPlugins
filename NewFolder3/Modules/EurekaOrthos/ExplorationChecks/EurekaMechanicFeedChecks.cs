@@ -51,6 +51,56 @@ internal static class EurekaMechanicFeedChecks
             ctx.Update(new(at.AddSeconds(seconds), zone, (ushort)(zone - 202), 1, 2, [], [], actors) { Events = events });
             return ctx.Capture() ?? throw new Exception("U encounter snapshot missing");
         }
+        // PT50 wind starts, 2026-12-23. Reconstruct six opening snapshots
+        // (including both wipes) with the observed chase geometry and timers.
+        void CheckWind(float x, float z, float vx, float vz, float left, float cx, float cz, double chaseIn, float wind)
+        {
+            var pt = new EncounterContext();
+            var me = player with { Position = new(x, 0, z), Statuses = left > 0
+                ? [new(0, 567, 0, 1, left), new(1, 4625, 0, 1, 0)] : [] };
+            var ptBoss = Actor(2, 0x4872, new(-300, -300));
+            pt.Update(new(at, 1285, 0, 1, 2, [], [], [me, ptBoss, helper])
+                { Events = [Cast(2, 43531), new MechanicEventMapEffect(1, 0x00020001), Cast(3, 43538, null, wind)] });
+            var snap = pt.Capture() ?? throw new Exception("PT50 snapshot missing");
+            EncounterChaser[] chasers = chaseIn > 0
+                ? [new(1, new(x, z), new(cx, cz), 5, 5, 5, 3, at.AddSeconds(chaseIn), 2.1)] : [];
+            snap = snap with { Chasers = chasers, ChasingHazards = chasers };
+            var request = new EncounterRouteRequest(snap, at, 1, new(x,z), new(-300,-300), 30.67f, 5,
+                new Vector2(vx, vz) / 5) { Observation = new NavigationObservation(new(x,z), new(vx,vz), at, NavigationMotion.Instant) };
+            var planner = new EncounterHintPlanner();
+            var route = planner.Plan(request, CancellationToken.None);
+            Console.WriteLine($"PT50 {x} {planner.SearchExit} hits={route.PredictedHits} lethal={route.ProjectedDeath} " +
+                string.Join(" ", route.Points.Select(p => $"{p.Seconds:F2}@{p.Position.X+300:F1},{p.Position.Y+300:F1}")));
+            Check(snap.Knockbacks.Length == 1 && snap.Residence?.RequiresImmunityAt != null, "PT50 wind mechanics loaded");
+            Check(route.Kind == EncounterRouteKind.Ready && !route.ProjectedDeath && route.PredictedHits == 0,
+                $"PT50 wind {x} should survive chase, sand and wind");
+            if (chaseIn == 0)
+            {
+                // Same crossing at two speeds. Never report a safe plan if the
+                // player cannot possibly register rock contact before expiry.
+                var rock = new Vector2(-303.5f, -290.5f);
+                var sand = new Vector2(-303.5f, -286.5f);
+                var late = request with { Position = sand, Goal = rock, GoalRadius = 0, Snapshot = snap with
+                {
+                    Knockbacks = [], Residence = snap.Residence! with
+                    {
+                        RequiresImmunityAt = null, InitialDeadline = at.AddSeconds(1.25),
+                        StatusPresent = true, InitialActive = true, InitialSafeContact = 0, WindImmune = true
+                    }
+                }};
+                var escape = new EncounterHintPlanner().Plan(late, CancellationToken.None);
+                Check(!escape.ProjectedDeath && escape.PredictedHits == 0 && escape.Points.Length > 1,
+                    "PT50 return to nearby rock during the final 1.25s");
+                var slow = new EncounterHintPlanner().Plan(late with { Speed = 1 }, CancellationToken.None);
+                Check(slow.ProjectedDeath, "PT50 expired sand must remain lethal after a later reset");
+            }
+        }
+        CheckWind(-294.742f,-309.956f,0,0,0,0,0,0,7.987f);
+        CheckWind(-291.005f,-293.979f,4.998f,-.649f,2.644f,-299.489f,-305.562f,.443,7.989f);
+        CheckWind(-293.682f,-309.152f,0,0,0,0,0,0,7.987f);
+        CheckWind(-290.319f,-296.112f,-2.059f,4.731f,3.232f,-299.458f,-305.562f,.438,7.988f);
+        CheckWind(-288.401f,-300.952f,-1.065f,-5.905f,0,-303.578f,-290.547f,.522,7.973f);
+        CheckWind(-291.895f,-293.796f,-2.295f,5.544f,0,-299.519f,-305.501f,.496,7.976f);
         var ctx = new EncounterContext();
         var snapshot = Frame(ctx, 1099, 0, Cast(3, 31478));
         Check(snapshot.Hazards.Single().Shape.Contains(new(-300, -300)) && !snapshot.Hazards.Single().Shape.Contains(new(-289, -300)), "U10 mine has observed 10m footprint");

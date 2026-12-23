@@ -122,7 +122,33 @@ internal sealed class EncounterEventSearch(int budget) : IResearchPlanner<Encoun
         var last = problem.StartTime;
         var continuous = problem.Request.Snapshot.Hints is { KeepMoving: true } or { Mode: EncounterMovementMode.Freezing };
         var maxLeg = continuous ? 1.2 : 4;
-        foreach (var at in problem.DecisionTimes.Append(problem.End).Where(t => t > problem.StartTime && t <= problem.End).Order())
+        var times = problem.DecisionTimes;
+        if (problem.Request.Snapshot.Residence is { } sand)
+        {
+            // PT50: a single straight leg from the last chase to the wind
+            // cannot represent rock -> wait for reset -> sand -> rock.
+            if (sand.RequiresImmunityAt is { } wind)
+            {
+                var launch = problem.StartTime + (wind - problem.Request.Now).TotalSeconds;
+                times = times.Append(launch - 1.5);
+            }
+            if (sand.InitialActive == true && sand.InitialDeadline != DateTime.MaxValue)
+            {
+                var left = (sand.InitialDeadline - problem.Request.Now).TotalSeconds;
+                var resetBy = left - Math.Min(sand.SafetyMarginSeconds, left * .35);
+                // Reserve enough time to leave the rock before the next chase
+                // lands. A late checkpoint pins the player on that impact.
+                foreach (var chase in problem.Request.Snapshot.ChasingHazards)
+                {
+                    var next = (chase.NextActivation - problem.Request.Now).TotalSeconds;
+                    for (int i = 0; i < Math.Min(64, chase.Remaining); i++, next += chase.Interval)
+                        if (next > resetBy && next - resetBy < .85) resetBy = next - .85;
+                }
+                if (resetBy > sand.ResetDwellSeconds)
+                    times = times.Append(problem.StartTime + resetBy);
+            }
+        }
+        foreach (var at in times.Append(problem.End).Where(t => t > problem.StartTime && t <= problem.End).Order())
         {
             if (at - last < 1e-7) continue;
             while (at - last > maxLeg * 1.5) result.Add(last += maxLeg);
@@ -202,7 +228,24 @@ internal sealed class EncounterEventSearch(int budget) : IResearchPlanner<Encoun
             foreach (var p in contact ? _contactPoints : _resetPoints)
             {
                 if (afterContact) Add(p, 3.1, state.Mechanic.WindAt + contactSlack);
-                Add(p, contact ? 8 : 3, state.Time, contact);
+                if (contact)
+                {
+                    Add(p, 8, state.Time, true);
+                    continue;
+                }
+                // Aim inside a rock, including during a chase. Keep the chase
+                // clearance term and simulate the complete leg before accepting it.
+                var distance = Vector2.Distance(state.P, p);
+                if (distance > range + 1e-6) continue;
+                var travel = q.Motion.TravelSeconds(distance, state.Velocity.Length(), q.Speed);
+                var remaining = state.Mechanic.Residence.Deadline - state.Time;
+                var urgent = state.Mechanic.Residence.Active &&
+                    remaining <= Math.Max(2, travel + residence.ResetDwellSeconds + residence.SafetyMarginSeconds);
+                var depth = Math.Min(1.5f, residence.UnsafeRegion.Distance(new(p.X, p.Y)));
+                var priority = 3 + depth * .5 - travel * .35;
+                if (urgent && travel + residence.ResetDwellSeconds < remaining)
+                    priority += 5 - travel;
+                Add(p, priority, state.Time);
             }
         }
         foreach (var d in DirectionOrder)
@@ -303,7 +346,9 @@ internal sealed class EncounterEventSearch(int budget) : IResearchPlanner<Encoun
         var reset = Math.Max(0, rule.ResetDwellSeconds - residence.SafeContact);
         // A straight line to the nearest boundary is optimistic. An upcoming
         // forced displacement can beat that walking bound, so use dwell alone.
-        if (request.Snapshot.Knockbacks.Length == 0 && request.Displacement == null && rule.ResetBoundary is { } boundary)
+        if ((request.Snapshot.Knockbacks.Length == 0 || rule.RequiresImmunityAt is { } wind &&
+             wind >= rule.InitialDeadline && rule.StatusPresent == true && !double.IsFinite(residence.LastResetAt)) &&
+            request.Displacement == null && rule.ResetBoundary is { } boundary)
             reset += boundary.DistanceLowerBound(state.P) / request.Speed;
         return state.Time + reset < residence.Deadline;
     }

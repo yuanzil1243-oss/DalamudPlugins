@@ -12,6 +12,8 @@ internal sealed partial class NavigationSurface
 {
     private readonly EurekaFloorEscape eurekaFloorEscape = new();
     private bool eurekaFloorAvoiding;
+    private ulong thumpSource;
+    private DateTime thumpExposedSince;
     private Vector3 eurekaFloorEscapeAnchor;
 
     internal bool CanAdvanceEureka(EncounterPlanningSnapshot snapshot, Vector3 feet, Vector3 goal) =>
@@ -32,13 +34,20 @@ internal sealed partial class NavigationSurface
                 active = false;
         }
         ulong thump = EurekaFloorEscape.ExposedToThump(snapshot, request.Position, request.Now);
+        if (thumpSource != thump || !active)
+        {
+            thumpSource = thump;
+            thumpExposedSince = request.Now;
+        }
         if (thump != 0)
         {
-            bool noEscape = active && _route is { PredictedHits: > 0 } &&
-                _routeSnapshot?.Hazards.Any(h => h.SourceId == thump && h.ActionId == 32680) == true;
+            bool noEscape = active && (_route is { PredictedHits: > 0 } &&
+                _routeSnapshot?.Hazards.Any(h => h.SourceId == thump && h.ActionId == 32680) == true ||
+                _route == null && eurekaFloorAvoiding && request.Now - thumpExposedSince >= TimeSpan.FromMilliseconds(350));
             EurekaIdleCastEmergency.ReportThump(thump, noEscape);
         }
-        if (active && (thump != 0 || EurekaFloorEscape.ExposedToWinter(snapshot, request.Position, request.Now)) &&
+        if (active && (thump != 0 || EurekaFloorEscape.UrgentExit(snapshot, request.Position, request.Now) ||
+            EurekaFloorEscape.ExposedToWinter(snapshot, request.Position, request.Now)) &&
             allowCastCancel && !UserMovementInput.IsActive)
             PrioritizeEurekaMovement(request.Now);
         if (active != eurekaFloorAvoiding)

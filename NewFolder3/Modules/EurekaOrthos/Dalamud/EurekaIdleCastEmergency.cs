@@ -15,7 +15,15 @@ namespace DeepDungeon.Fsd.Dalamud;
 internal sealed class EurekaIdleCastEmergency
 {
     private readonly Dictionary<ulong, (uint Action, float Elapsed)> attempts = [];
-    private long nextAttempt;
+    private long nextAttempt, nextSkipLog;
+    private void Skip(RunContext ctx, IBattleNpc target, string reason, long now)
+    {
+        if (now < nextSkipLog || target.NameId is not (12203 or 12227)) return;
+        nextSkipLog = now + 600;
+        ctx.RecordDiagnostic?.Invoke("eureka-emergency-skip", new { floor = ctx.Duty.Floor,
+            target = target.GameObjectId, cast = target.CastActionId, reason,
+            remaining = target.TotalCastTime - target.CurrentCastTime });
+    }
     private ulong voltageTarget;
     private float voltageElapsed;
     // Navigation and dispatch run on the same framework thread. Expire on a missed update.
@@ -94,10 +102,12 @@ internal sealed class EurekaIdleCastEmergency
         }
         foreach (var id in attempts.Keys.ToArray())
             if (!monsters.Any(m => m.GameObjectId == id && m.IsCasting)) attempts.Remove(id);
-        if (awaiting != 0 || now < nextAttempt || EurekaGazePolicy.Holds(context) ||
-            MasterPlayer.MechanicRuntime.MechanicExecutionState.ActionsBlocked || player.IsCasting) return;
+        if (awaiting != 0 || now < nextAttempt) return;
         var manager = ActionManager.Instance();
-        if (manager == null || manager->AnimationLock > .05f) return;
+        if (manager == null) return;
+        string? blocked = EurekaGazePolicy.Holds(context) ? "gaze" :
+            MasterPlayer.MechanicRuntime.MechanicExecutionState.ActionsBlocked ? "blocked" :
+            player.IsCasting ? "casting" : manager->AnimationLock > .05f ? "animation" : null;
         float speed = DirectMovementController.TryReadNativeMotion(out var motion)
             ? MathF.Max(6, motion.TargetSpeed > 0 ? motion.TargetSpeed : motion.BaseSpeed) : 6;
         bool overlappingRoars = monsters.Count(m => m.NameId == 12230 && m.IsCasting && m.CastActionId == 32937 &&
@@ -115,19 +125,26 @@ internal sealed class EurekaIdleCastEmergency
                 Vector2.Distance(new(player.Position.X, player.Position.Z), new(target.Position.X, target.Position.Z)),
                 target.HitboxRadius, speed, overlappingRoars)) continue;
             if (target.NameId == 12203 && (inCombat || trappedBy != target.GameObjectId || now - trappedAt > 150 ||
-                monsters.Any(m => m.NameId == 12203 && Runtime.Floor.EnemyChaseHelper.IsAggroedToPlayer(m.GameObjectId)))) continue;
+                monsters.Any(m => m.NameId == 12203 && Runtime.Floor.EnemyChaseHelper.IsAggroedToPlayer(m.GameObjectId))))
+            { Skip(context, target, "no-fresh-trap-or-ape-engaged", now); continue; }
             if (attempts.TryGetValue(target.GameObjectId, out var previous) && previous.Action == target.CastActionId &&
                 target.CurrentCastTime >= previous.Elapsed - .1f) continue;
             var snapshot = context.Encounters.Read().LocalHazards;
             if (snapshot?.Territory == territory && DateTime.UtcNow - snapshot.CapturedAt < TimeSpan.FromMilliseconds(300) &&
                 snapshot.Hazards.Any(h => h.SourceId == target.GameObjectId && h.ActionId == threat.HazardAction &&
                     h.Shape.Distance(new(player.Position.X, player.Position.Z)) > .75f)) continue;
+            if (blocked != null) { Skip(context, target, blocked, now); continue; }
             if (context.IsCombatTargetSuppressed(target.GameObjectId) ||
-                !EurekaRangedPullRuntime.Allows(context, target)) continue;
-            if (target.NameId != 12203 && player.ClassJob.RowId == 25 && CombatPositionNavigation.CheckAttack(player.Position, target.Position, 25).Allowed)
+                !EurekaRangedPullRuntime.Allows(context, target))
+            { Skip(context, target, "target-filter", now); continue; }
+            if (target.NameId is not (12203 or 12227) && player.ClassJob.RowId == 25 && CombatPositionNavigation.CheckAttack(player.Position, target.Position, 25).Allowed)
                 context.EurekaRotation.EmergencyUntil = now + 120;
-            if (!EurekaDreadFinisher.TryChoose(target, out uint action, out float range, idleEmergency: true) ||
-                !CombatPositionNavigation.CheckAttack(player.Position, target.Position, range).Allowed) continue;
+            if (!EurekaDreadFinisher.TryChoose(target, out uint action, out float range, idleEmergency: true))
+            { Skip(context, target, "no-ready-instant-in-range", now); continue; }
+            if (!CombatPositionNavigation.CheckAttack(player.Position, target.Position, range).Allowed)
+            { Skip(context, target, "attack-position", now); continue; }
+            if (target.NameId is 12203 or 12227 && player.ClassJob.RowId == 25)
+                context.EurekaRotation.EmergencyUntil = now + 120;
             nextAttempt = now + 400;
             bool accepted = FsdActionExecutor.TryUseAction(ActionType.Action, action, target.GameObjectId, requireReady: true);
             if (accepted)

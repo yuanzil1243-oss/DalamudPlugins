@@ -25,6 +25,9 @@ internal static class EurekaRotationChecks
         Check(!EurekaJobs.CheckExternal(_=>throw new InvalidOperationException(),out _),"failed IPC read");
         Check(EurekaDreadFinisher.IdleCandidates(25).SequenceEqual(new uint[]{16507}) &&
             EurekaDreadFinisher.Candidates(25).Length == 0, "emergency instants stay out of elite finishers");
+        Check(EurekaDreadFinisher.RescueCandidates(25,12227).Contains(25797u) &&
+            !EurekaDreadFinisher.RescueCandidates(25,12230).Contains(25797u),
+            "Fitter can use instant Paradox without changing roar policy");
         var blm=new EurekaBlackMage();
         var f=new EurekaCombatFrame(90,10000,10000,true,false,false,false,true,.85f,0,false,false,0);
         BlackMageResources ice=new(0,3,3,0,false,false,false,false);

@@ -136,6 +136,23 @@ internal sealed class EurekaMissingMapMechanics : IDisposable
         }
 
         facing.Release();
+        // On mapped floors the normal navigator is suspended for gaze. Use live collision
+        // for the next step instead of waiting for the full local grid to finish building.
+        if (mappedGaze && activeGaze && scope.Floor is >= 95 and <= 98 && !player.IsCasting &&
+            EurekaGazePolicy.OutwardStep(snapshot, now, position, player.Rotation) is { } outward)
+        {
+            var end = position + new Vector3(outward.X, 0, outward.Y) * 1.6f;
+            if (probe.TryStand(end, out var ground) && probe.CanTraverse(position, ground))
+            {
+                navigation.Cancel();
+                if (DirectMovementController.ActiveOwner == null)
+                {
+                    facing.SetWorldDirectionalInput(outward);
+                    State(now, "fitter-gaze-escape");
+                    return;
+                }
+            }
+        }
         if (snapshot.RequiresTimedPlanning)
         {
             if (terrain?.Fresh(now, position) != true)
@@ -336,6 +353,29 @@ internal static class EurekaGazePolicy
 
     internal static bool IsActive(EncounterHintState? hints, DateTime now) =>
         hints is { LockedFacing: not null } && hints.FacingExpire >= now;
+
+    internal static Vector2? OutwardStep(EncounterPlanningSnapshot s, DateTime now, Vector3 position, float rotation)
+    {
+        if (s.Territory != 1108 || s.BossOID != 0 || s.EurekaFitterFinish == default ||
+            s.Displacement != null || s.Knockbacks.Length != 0 ||
+            s.MovingObstacles.Length != 0 || s.ChasingHazards.Length != 0 || s.PositionGoal != null ||
+            !IsActive(s.Hints, now) || Heading(s.Hints, now, rotation) is not { } angle) return null;
+        var dir = new Vector2(MathF.Sin(angle), MathF.Cos(angle));
+        var feet = new Vector2(position.X, position.Z);
+        bool escape = false;
+        foreach (var hazard in s.Hazards)
+        {
+            if (hazard.ExpiresAt is { } expires && expires < now) continue;
+            if (hazard.ActionId != 32931 || hazard.Shape is not DeepDungeon.MechanicGeometry.SDCircle circle ||
+                hazard.BlocksTerrain) return null;
+            var delta = feet - new Vector2(circle.Center.X, circle.Center.Z);
+            if (delta.Length() > circle.Radius + 2) continue;
+            // The same heading must increase clearance from every nearby unengaged fitter.
+            if (Vector2.Dot(delta, dir) < .35f * delta.Length()) return null;
+            escape = true;
+        }
+        return escape ? dir : null;
+    }
 
     internal static float? Heading(EncounterHintState? hints, DateTime now, float current)
     {

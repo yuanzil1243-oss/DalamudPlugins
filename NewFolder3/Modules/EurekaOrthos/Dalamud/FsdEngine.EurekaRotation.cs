@@ -134,12 +134,14 @@ internal partial class FsdEngine
         // While crossing sand, even a short stop to settle on a rock must not start a hard cast.
         bool crossingSand = RotationDungeon == 4 && dd->Floor == 50 && job.Job == 25 &&
             player.StatusList.Any(s => s.StatusId == 567);
-        bool moving = avoidingThump || crossingSand || UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
+        bool escaping = RotationDungeon == 3 && !boss && EurekaFloorEscape.UrgentExit(
+            ctx.Encounters.Read().LocalHazards, new(player.Position.X,player.Position.Z), DateTime.UtcNow);
+        bool moving = avoidingThump || escaping || crossingSand || UserMovementInput.IsActive || DirectMovementController.TryReadNativeMotion(out var motion) &&
             (motion.Speed > .1f || motion.HasInput);
         bool sealedAbilities = !boss && (dd->DeepDungeonBanId == 6 || player.StatusList.Any(s=>s.StatusId==1092));
         bool area = false;
         IBattleChara? extra = null;
-        if (RotationDungeon == 3 && job.Job == 25 && !avoidingThump && hasTarget && combat && !boss && state.Fresh(now,id) && phase.AllowNewTargets &&
+        if (RotationDungeon == 3 && job.Job == 25 && !avoidingThump && !escaping && hasTarget && combat && !boss && state.Fresh(now,id) && phase.AllowNewTargets &&
             ctx.Duty.Floor < 40 && player.CurrentHp == player.MaxHp && Service.PartyList.Length <= 1 &&
             !ctx.Duty.PassageOpen && !UserMovementInput.IsActive && dd->DeepDungeonDangerId == 0 &&
             Math.Abs(CombatPositionNavigation.CurrentYOffset-14) <= .1f &&

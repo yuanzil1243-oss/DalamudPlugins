@@ -34,10 +34,11 @@ public static class EurekaIdleCastPolicy
             !float.IsFinite(remainingCast) || remainingCast <= 0 || !float.IsFinite(distance) || distance < 0 ||
             !float.IsFinite(speed) || speed <= 0 || !float.IsFinite(hitboxRadius) || hitboxRadius < 0 ||
             Recognize(territory, baseId, nameId, action, hitboxRadius) is not { } cast) return false;
-        float escapeDistance = cast.Radius + .75f - distance;
+        bool fitterInRange = action == 32931 && distance <= 25;
+        float escapeDistance = cast.Radius + (fitterInRange ? 1.6f : .75f) - distance;
         // At a dead end the straight-line escape estimate is optimistic. While two
         // roars overlap, allow the existing ready, in-range pull without waiting for the last tick.
         return escapeDistance > 0 && (overlappingRoars && action == 32937 ||
-            escapeDistance / speed + .5f >= remainingCast + cast.FollowupDelay);
+            escapeDistance / speed + (fitterInRange ? .85f : .5f) >= remainingCast + cast.FollowupDelay);
     }
 }

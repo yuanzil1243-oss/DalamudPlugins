@@ -82,6 +82,22 @@ internal static class EurekaOrdinaryChecks
             Check(EurekaFloorEscape.ShouldOwnMovement(encounter.CaptureOrdinary()!, new(0, 9), at, false),
                 $"donut {action} can override pursuit");
         }
+        var bridgeWatch = new EurekaTerminalRoute.BridgeProgress();
+        Vector3 bridgePos = new(-602,0,-317);
+        Check(bridgeWatch.Observe(2,bridgePos,at).Stage == 0 &&
+            bridgeWatch.Observe(2,new(-603,0,-317),at.AddSeconds(2)).Stage == 1 &&
+            bridgeWatch.Observe(2,bridgePos,at.AddSeconds(4)).Stage == 2 &&
+            bridgeWatch.Observe(2,bridgePos,at.AddSeconds(8)).Stage == 3,
+            "U99 lateral jitter cannot keep the bridge watchdog alive");
+        Check(bridgeWatch.Observe(2,new(-602,0,-320),at.AddSeconds(9)).Stage == 0,
+            "U99 actual forward progress resumes normal routing");
+        Check(EurekaTerminalRoute.Next(99,new(-599.95f,-.24f,-342.03f),5)==5 &&
+            EurekaTerminalRoute.Next(99,new(-600,0,-339),5)==4, "U99 wait on pad, reacquire if displaced");
+        bridgeWatch.Reset();
+        bridgeWatch.Observe(2,bridgePos,at);
+        Check(bridgeWatch.Observe(2,bridgePos,at.AddSeconds(4)).Goal.Z > bridgePos.Z &&
+            bridgeWatch.Observe(2,bridgePos,at.AddSeconds(4.6)).Goal.Z < bridgePos.Z,
+            "U99 second recovery backs off briefly then reapproaches");
         var banana = new EncounterContext();
         banana.Update(Frame(at, mob, Start(33195, 1.7f)));
         Check(banana.CaptureOrdinary()?.Hazards is [{ ActionId: 32680, Predicted: true }], "banana forecasts Chest Thump before the short cast");

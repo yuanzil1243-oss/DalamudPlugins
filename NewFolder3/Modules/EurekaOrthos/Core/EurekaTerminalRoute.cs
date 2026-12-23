@@ -51,6 +51,48 @@ public static class EurekaTerminalRoute
     public static ReadOnlySpan<Vector3> Waypoints(int floor) =>
         floor == 99 ? Bridge : floor == 100 ? Descent : [];
 
+    // Measure progress toward the next waypoint. Sideways jitter and walking back
+    // and forth must not keep resetting the stall timer.
+    public sealed class BridgeProgress
+    {
+        private int waypoint = -1;
+        private float best;
+        private float? retryZ;
+        private DateTime since;
+        public void Reset() => waypoint = -1;
+        public (Vector3 Goal, int Stage) Observe(int index, Vector3 pos, DateTime now)
+        {
+            var goal = Bridge[index];
+            float distance = Vector2.Distance(new(pos.X, pos.Z), new(goal.X, goal.Z));
+            if (index != waypoint || distance <= best - .5f)
+            {
+                waypoint = index;
+                best = distance;
+                retryZ = null;
+                since = now;
+            }
+            var seconds = (now - since).TotalSeconds;
+            if (seconds >= 8) return (goal, 3);
+            if (seconds < 2) return (goal, 0);
+            // Rejoin the known bridge centerline without skipping a waypoint or
+            // steering to arbitrary offsets near the edges.
+            float dz = goal.Z - pos.Z;
+            float step = seconds < 4 ? .55f : 1.6f;
+            float z = pos.Z + Math.Clamp(dz, -step, step);
+            var prev = Bridge[index - 1];
+            // A second attempt on the very same line cannot free a head-on snag.
+            // Back up at most 1.2m along this segment, then approach again.
+            if (seconds >= 4 && seconds < 4.5 && pos.Z < prev.Z - .2f)
+            {
+                retryZ ??= Math.Min(prev.Z, pos.Z + 1.2f);
+                if (pos.Z < retryZ.Value - .15f) z = retryZ.Value;
+                else retryZ = float.NegativeInfinity;
+            }
+            float x = float.Lerp(prev.X, goal.X, Math.Clamp((z - prev.Z) / (goal.Z - prev.Z), 0f, 1f));
+            return (new(x, pos.Y, z), seconds < 4 ? 1 : 2);
+        }
+    }
+
     // Resume at the closest segment, not at the start, when the player walked ahead.
     public static int Next(int floor, Vector3 player, int index)
     {
@@ -58,6 +100,11 @@ public static class EurekaTerminalRoute
         if (path.Length == 0 || index < 0 || index > path.Length || !float.IsFinite(player.LengthSquared())) return -1;
         if (floor == 100 && player.Z <= 10.5f && Vector3.Distance(player, new(0,-696,6)) <= 18)
             return path.Length;
+        if (floor == 99 && index == path.Length)
+        {
+            if (Vector2.Distance(new(player.X,player.Z),new(Passage.X,Passage.Z)) <= 1.25f) return index;
+            index = 0; // displaced after reaching the pad
+        }
         if (floor == 99 && player.Z >= -313 && Vector3.Distance(player, Bridge[0]) < 30) return 1;
         float best = float.MaxValue;
         int next = -1;

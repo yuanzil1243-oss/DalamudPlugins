@@ -31,7 +31,7 @@ internal sealed partial class FloorItemExecutor
             AttemptAborted: false, DutyFailureObserved: false, FarmingPlan.DungeonId: 3 } &&
             duty.IsInDuty && !duty.IsTransitioning && !duty.StateReadFailed &&
             floor is { DungeonId: 3 } && floor.Floor == duty.Floor &&
-            Service.LocalPlayer is { IsDead: false } && Service.PartyList.Length <= 1;
+            Service.LocalPlayer is { IsDead: false } && PartyScenario.AllowsController(sharedItem: true);
         allowed = floor?.WasPomanderUseConfirmed(slotIndex) != true &&
             EurekaFortunePolicy.AllowsUse(slotIndex, new(3, Service.ClientState.TerritoryType,
             duty.Floor, EurekaRuntime.Enabled, ready, initialRoom, duty.PassageOpen,

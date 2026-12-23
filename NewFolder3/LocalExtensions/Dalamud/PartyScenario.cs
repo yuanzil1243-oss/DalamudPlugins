@@ -49,11 +49,28 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         FloorInitPlanner.SteelPomanderSlotIndex ? policy.CanUse(self, slot) : SharedItems;
     internal bool Owns(int room) => !policy.Divide || room < 0 || policy.Owner(Floor, room, liveMask) == self;
     internal int SearchPenalty(int room) => Owns(room) ? 0 : 2;
-    internal bool Held => context?.EntryReadyForDuty != true;
+    private bool moduleHeld;
+    internal bool Held => moduleHeld || context?.EntryReadyForDuty != true;
+    internal void UpdateHeldMechanics()
+    {
+        if (moduleHeld && context is { EntryReadyForDuty: true } ctx)
+            module?.UpdateHeldControllers(ctx);
+    }
+    internal bool Matches(PartyDispatch owner) => ReferenceEquals(task, owner) && ControllerReady;
+    private bool ControllerReady => entered && !Held && !IsComplete && !task.Cancelled && task.Released &&
+        context is { DutyFailureObserved: false, AttemptAborted: false, StatusIsError: false,
+            Duty: { IsInDuty: true, IsTransitioning: false, StateReadFailed: false } } &&
+        context.Duty.DungeonId == plan.DungeonId && context.Duty.Floor == Floor;
+    internal static bool AllowsController(bool sharedItem = false) => Current is { } team
+        ? team.ControllerReady &&
+            (!sharedItem || team.SharedItems && !team.Rescuing)
+        : Service.PartyList.Length <= 1;
     internal bool Travelling => entry != null || exit != null || rescueOwnsMovement;
     private DungeonEntryController? entry;
     private DungeonExitController? exit;
-    private bool entered, commenced;
+    private bool entered;
+    private readonly PartyEntryGuard followerEntry = new();
+    private readonly PartyObservationGrace observation = new();
     private string? entryRevision;
     private long nextEntryAction;
     private long nextRead;
@@ -122,6 +139,9 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         nextRead = now + 250;
         var text = PtEntryText.ForDungeon(plan.DungeonId);
         var ui = EntryUiReader.Read(text, group);
+        if (followerEntry.Expired(now, ui.QueuePending && ui.QueueMatches))
+        { Hold("組隊入場申請長時間無回應，已停止並保留存檔。", true); return false; }
+        if (followerEntry.Blocks(ui.Kind)) return false;
         if (entryRevision != ui.Revision)
         {
             entryRevision = ui.Revision;
@@ -132,26 +152,36 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         nextEntryAction = now + 1600;
         if (ui.Kind == EntryUiKind.DutyConfirmation && ui.QueueMatches)
         {
-            if (DeepDungeonUi.ClickCommenceButton()) commenced = true;
+            if (DeepDungeonUi.ClickCommenceButton()) followerEntry.Sent(EntryAction.Commence, now);
             return false;
         }
-        if (commenced || ui.QueuePending || ui.Address == 0) return false;
+        if (ui.QueuePending || ui.Address == 0 || EntryUiReader.Read(text, group).Revision != ui.Revision) return false;
         // Followers never initiate NPC interaction, alter another save or choose a random party.
         if (ui.Kind == EntryUiKind.ReadSaves && ui.Slots != null)
         {
             if (!PartyCooperation.TryFollowerSlot(ui.Slots, task.Prepared, group, task.Slot, plan.MaxFloor, out var slot))
             { Hold("本機無法確認對應的組隊存檔，保留所有存檔。", true); return false; }
-            if (EntryUiReader.Read(text, group).Revision == ui.Revision && DeepDungeonUi.ClickSaveSlotForEntry(slot.Index))
+            if (DeepDungeonUi.ClickSaveSlotForEntry(slot.Index))
+            {
                 task.Slot = slot.Index;
+                followerEntry.Sent(EntryAction.SelectSave, now);
+            }
         }
         else if (ui.Kind == EntryUiKind.PartyChoice && !task.Prepared && task.Slot.HasValue)
-            EntryUiReader.ActivateSelectStringChoice((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)ui.Address,
-                text["ENTER_MENU_FIXED"]);
+        {
+            if (EntryUiReader.ActivateSelectStringChoice((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)ui.Address,
+                text["ENTER_MENU_FIXED"])) followerEntry.Sent(EntryAction.SelectFixedParty, now);
+        }
         else if (ui.Kind == EntryUiKind.FloorChoice && !task.Prepared && task.Slot.HasValue && text.SupportsStartFloor(group))
-            EntryUiReader.ActivateSelectStringChoice((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)ui.Address,
-                text.FloorLabel(group));
+        {
+            if (EntryUiReader.ActivateSelectStringChoice((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)ui.Address,
+                text.FloorLabel(group))) followerEntry.Sent(EntryAction.SelectFloor, now);
+        }
         else if (ui.Kind == EntryUiKind.FixedPartyConfirmation && !task.Prepared && task.Slot.HasValue)
-            DeepDungeonUi.Fire((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)ui.Address, 0);
+        {
+            if (DeepDungeonUi.Fire((FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)ui.Address, 0))
+                followerEntry.Sent(EntryAction.Confirm, now);
+        }
         return false;
     }
 
@@ -215,14 +245,28 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
     public void Update(IFramework framework)
     {
         var ctx = context!;
+        moduleHeld = false;
         if (IsComplete) return;
         if (ctx.DutyFailureObserved && !ctx.StatusIsError && entered) { HandleWipe(ctx); return; }
         if (ctx.DutyFailureObserved || ctx.AttemptAborted || ctx.StatusIsError)
         { Hold("本次副本已結束或中止，請手動處理結算與存檔。", true); return; }
         var facts = CurrentDutyResumeScenario.ReadFacts(ctx.Duty, false);
-        if (facts.Transitioning || !facts.ObservationValid) { StopRescueMovement(); Hold("等待切層"); return; }
-        if (facts.Character != plan.ExternalSaveCharacter || facts.Job != plan.ExternalSaveJob)
+        long now = Environment.TickCount64;
+        if (facts.Transitioning || !facts.ObservationValid)
+        { observation.Expired(false, now); StopRescueMovement(); Hold("等待切層"); return; }
+        if (facts.Character != 0 && facts.Character != plan.ExternalSaveCharacter ||
+            facts.Job != 0 && facts.Job != plan.ExternalSaveJob)
         { Hold("角色或職業變更。", true); return; }
+        bool missing = facts.Character == 0 || facts.Job == 0 ||
+            entered && (ctx.Duty.IsInDuty ? facts.DungeonId == 0 || facts.Floor == 0 : !ctx.DutyCompletionObserved);
+        bool timeout = observation.Expired(missing, now);
+        if (missing)
+        {
+            StopRescueMovement();
+            ctx.Navigator.CancelAll();
+            Hold(timeout ? "角色或副本資料持續缺失，已停止協作並保留存檔。" : "等待角色與樓層資料恢復", timeout);
+            return;
+        }
         if (!entered)
         {
             if (!seats.SequenceEqual(PartyRoster.Read())) { ctx.Navigator.CancelAll(); Hold("等待小隊資料"); return; }
@@ -239,8 +283,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             module?.DutyEntered(ctx, task.Attach);
         }
         if (!ctx.Duty.IsInDuty && ctx.DutyCompletionObserved) { Finish(ctx); return; }
-        if (!ctx.Duty.IsInDuty ||
-            facts.DungeonId != plan.DungeonId || facts.Floor < group || facts.Floor > group + 9)
+        if (facts.DungeonId != plan.DungeonId || facts.Floor < group || facts.Floor > group + 9)
         { Hold("副本、角色或職業已變更，已停止協作。", true); return; }
         if (!facts.FloorClassified) { Hold("等待樓層資料"); return; }
         if (Floor != facts.Floor)
@@ -290,7 +333,13 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         if (module != null && !module.Validate(ctx, out var error)) { Hold(error, true); return; }
         ctx.EntryReadyForDuty = true;
         if (module != null && !module.AllowControllers(ctx))
-        { Hold("等待地圖或機制處理"); return; }
+        {
+            // Keep the verified duty scope for gaze and mechanic assistance.
+            // The host cancels ordinary combat/navigation before invoking the module.
+            moduleHeld = true;
+            State = ctx.StatusLine ?? "等待地圖或機制處理";
+            return;
+        }
         State = ctx.StatusLine = $"第 {Floor} 層 · " + (FocusFollower ? "協助集火" :
             policy.Focus(Floor) ? "集火帶隊" : "獨立選怪");
     }

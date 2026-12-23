@@ -16,6 +16,9 @@ internal static unsafe class EurekaDreadFinisher
 
     internal static uint[] IdleCandidates(uint job) => job == 25 ? [16507] : Candidates(job);
 
+    internal static uint[] RescueCandidates(uint job, uint name) =>
+        job == 25 && name is 12203 or 12227 ? [16507, 25797, 152, 154, 141, 142] : IdleCandidates(job);
+
     internal static bool TryChoose(IBattleChara target, out uint action, out float range, bool requireInRange = true, bool idleEmergency = false)
     {
         action = 0; range = 0;
@@ -23,8 +26,7 @@ internal static unsafe class EurekaDreadFinisher
             target.Address == 0 || ActionManager.Instance() == null) return false;
         var manager = ActionManager.Instance();
         ulong readinessTarget = requireInRange ? target.GameObjectId : 0xE0000000UL;
-        uint[] candidates = idleEmergency && player.ClassJob.RowId == 25 && target.NameId == 12203
-            ? [16507, 25797, 152, 154, 141, 142] : idleEmergency ? IdleCandidates(player.ClassJob.RowId) : Candidates(player.ClassJob.RowId);
+        uint[] candidates = idleEmergency ? RescueCandidates(player.ClassJob.RowId, target.NameId) : Candidates(player.ClassJob.RowId);
         foreach (uint requested in candidates)
         {
             uint adjusted = manager->GetAdjustedActionId(requested);

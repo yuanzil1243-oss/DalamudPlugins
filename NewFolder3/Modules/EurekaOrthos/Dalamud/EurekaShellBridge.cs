@@ -24,7 +24,7 @@ internal sealed class EurekaShellBridge(FarmingPlan plan) : IExtensionDungeonAtt
         : Service.LocalPlayer is not { IsDead: false } || Service.PlayerState.ContentId == 0 || Service.LocalPlayer.ClassJob.RowId == 0
             ? "等待角色存活且资料载入完成。"
         : Service.LocalPlayer.ClassJob.Value.Role is not (3 or 4 or 5) ? "当前U宫模块需要远程职业。"
-        : Service.PartyList.Length > 1 && PartyScenario.Current == null ? "U宫仅支持单人。" : null;
+        : Service.PartyList.Length > 1 && PartyScenario.Current == null ? "请通过组队协作启动 U 宫多人任务。" : null;
 
     public bool Validate(RunContext context, out string error)
     {
@@ -48,7 +48,6 @@ internal sealed class EurekaShellBridge(FarmingPlan plan) : IExtensionDungeonAtt
     {
         recorder?.Update();
         bool allow = EvaluateControllers(context, out var capability);
-        if (capability is EurekaAssistanceMode.Explore or EurekaAssistanceMode.Manual) idleCastEmergency.Update(context);
         if (capability == EurekaAssistanceMode.Manual &&
             EurekaThreatPolicy.FinalSet(context.Duty.DungeonId, Service.ClientState.TerritoryType, context.Duty.Floor) &&
             Service.TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc
@@ -62,6 +61,9 @@ internal sealed class EurekaShellBridge(FarmingPlan plan) : IExtensionDungeonAtt
         if (capability != currentCapability || (holdingMappedGaze && !mappedGaze))
             missingMapMechanics?.Reset(restoreAutos: capability == currentCapability && holdingMappedGaze);
         holdingMappedGaze = mappedGaze;
+        // Release the gaze lease first so a lifesaving instant can beat the normal rotation.
+        if (!mappedGaze && capability is (EurekaAssistanceMode.Explore or EurekaAssistanceMode.Manual))
+            idleCastEmergency.Update(context);
         if (capability == EurekaAssistanceMode.Boss)
             (missingMapMechanics ??= new(context)).UpdateBossGaze();
         currentCapability = capability;

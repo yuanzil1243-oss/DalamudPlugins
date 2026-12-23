@@ -1,6 +1,7 @@
 using DeepDungeon.Fsd.Core.EurekaOrthos;
 using DeepDungeon.Fsd.Dalamud.GameState;
 using DeepDungeon.Fsd.Runtime;
+using DeepDungeon.Fsd.Dalamud.Runtime;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using global::Dalamud.Game.ClientState.Conditions;
 
@@ -42,7 +43,7 @@ internal partial class FsdEngine
                 AttemptAborted: false, DutyFailureObserved: false, FarmingPlan.DungeonId: 3 } context ||
             !EurekaRuntime.Enabled || Service.LocalPlayer is not { IsDead: false } ||
             !context.Duty.IsInDuty || context.Duty.StateReadFailed || context.Duty.IsTransitioning ||
-            DutyState.IsClientTransitioning || Service.PartyList.Length > 1) return default;
+            DutyState.IsClientTransitioning || !PartyScenario.AllowsController()) return default;
         uint territory = Service.ClientState.TerritoryType;
         var ef = EventFramework.Instance();
         var dd = ef == null ? null : ef->GetInstanceContentDeepDungeon();

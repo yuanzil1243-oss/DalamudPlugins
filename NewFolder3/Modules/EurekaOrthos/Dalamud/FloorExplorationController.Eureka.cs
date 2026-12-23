@@ -22,7 +22,7 @@ internal sealed partial class FloorExplorationController
                 DutyFailureObserved: false, FarmingPlan.DungeonId: 3 } ctx ||
             !ctx.Duty.IsInDuty || ctx.Duty.IsTransitioning || ctx.Duty.StateReadFailed ||
             ctx.Duty.DungeonId != 3 || ctx.Duty.Floor != Floor ||
-            Service.LocalPlayer is not { IsDead: false } || Service.PartyList.Length > 1)
+            Service.LocalPlayer is not { IsDead: false } || !PartyScenario.AllowsController())
         { EurekaRuntime.Release(Generation); return; }
         EurekaRuntime.Publish(new(Service.ClientState.TerritoryType, Floor, Generation,
             new(EurekaPhase.Boss, 0, true, false), Environment.TickCount64));

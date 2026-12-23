@@ -49,6 +49,25 @@ internal static class EurekaFloorEscapeChecks
         var planner = new EurekaFloorEscape();
         var request = Request(now, position, Snapshot(now, cast));
         var route = planner.Plan(request, default) ?? throw new Exception("U37 cast has no validated escape path");
+        var drone = cast with { ActionId = 32874, Kind = EncounterHazardKind.Persistent,
+            Shape = new SDCircle(enemy, 10) };
+        var explosion = Snapshot(now, drone) with { Territory = 1108 };
+        Check(EurekaFloorEscape.ShouldOwnMovement(explosion, position, now, false) &&
+            EurekaFloorEscape.UrgentExit(explosion, position, now), "dying drone overrides pursuit before detonation");
+        Check(!EurekaFloorEscape.ShouldOwnMovement(Snapshot(now, drone), position, now, false) &&
+            !EurekaFloorEscape.UrgentExit(explosion, position, now.AddSeconds(1)), "no stale or cross-duty drone escape");
+        var droneRoute = planner.Plan(Request(now, position, explosion), default);
+        Check(droneRoute is { PredictedHits: 0 } && Vector2.Distance(droneRoute.Points[^1].Position,
+            new(enemy.X,enemy.Z)) > 10, "U drone exits past blast on real terrain");
+        var thump = Snapshot(now, cast with { ActionId = 32680, Shape = new SDCircle(new(0,0),52) }) with { Territory = 1106 };
+        var reversal = route with { PredictedHits = 1, Points = [new(new(22,0),0),new(new(19,0),.4)] };
+        Check(EurekaFloorEscape.ThumpBacktrack(thump,reversal,new(22,0)) &&
+            !EurekaFloorEscape.ThumpBacktrack(thump,reversal with { PredictedHits = 0 },new(22,0)) &&
+            !EurekaFloorEscape.ThumpBacktrack(thump,reversal,new(15,0)), "U78 reject lethal reversal only");
+        var earlySafe = cast with { Shape = new SDCircle(new(0,0),6), Activation = now.AddSeconds(.1) };
+        var delayed = Snapshot(now, earlySafe, cast with { ActionId = 32680 }) with { Territory = 1106 };
+        Check(planner.Plan(Request(now,position,delayed),default) is {PredictedHits:0},
+            "U78 safe early cast does not erase travel time for thump");
         var stop = route.Points[^1].Position;
         Check(cast.Shape.Distance(new(stop.X, stop.Y)) > .6f && route.Points[^2].Seconds < 3.7,
             "U37 exits real circle before impact");

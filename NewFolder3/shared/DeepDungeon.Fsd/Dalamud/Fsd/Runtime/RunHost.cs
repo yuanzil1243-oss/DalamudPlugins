@@ -253,6 +253,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
                         _floorController.CancelActiveMovement();
                         _context.Navigator.CancelAll();
                         _context.CombatAssist.Suspend();
+                        party.UpdateHeldMechanics();
                         return;
                     }
                 }

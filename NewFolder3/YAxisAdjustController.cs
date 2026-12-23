@@ -25,7 +25,28 @@ internal sealed unsafe partial class YAxisAdjustController : IDisposable
     private float _overlayOffset = float.NaN;
     private string _overlayLabel = string.Empty;
 
-    private float EffectiveOffset =>
+    // A temporary party decision must never be written to the personal settings.
+    private volatile float partyOffset = float.NaN;
+    private long partyUpdatedAt;
+    internal void SetPartyHeight(float? value)
+    {
+        if (value.HasValue == float.IsNaN(partyOffset)) _lastPolicyRevision = -1;
+        partyOffset = value ?? float.NaN;
+        Volatile.Write(ref partyUpdatedAt, Environment.TickCount64);
+    }
+
+    private float EffectiveOffset
+    {
+        get
+        {
+            float value = partyOffset;
+            if (float.IsNaN(value)) return PersonalOffset;
+            return Environment.TickCount64 - Volatile.Read(ref partyUpdatedAt) <= 1000 &&
+                _objects.LocalPlayer is { IsDead: false } ? value : 0;
+        }
+    }
+
+    private float PersonalOffset =>
 #if NEWFOLDER3_U_MODULE
         EffectiveEurekaOffset;
 #else
@@ -52,7 +73,7 @@ internal sealed unsafe partial class YAxisAdjustController : IDisposable
     public void Update(in DeepDungeonStateSnapshot state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (state.IsValid && !state.IsTransitioning && state.Revision != _lastPolicyRevision)
+        if (float.IsNaN(partyOffset) && state.IsValid && !state.IsTransitioning && state.Revision != _lastPolicyRevision)
         {
             _lastPolicyRevision = state.Revision;
             if (
@@ -163,6 +184,8 @@ internal sealed unsafe partial class YAxisAdjustController : IDisposable
 
     public void DrawSettings()
     {
+        if (!float.IsNaN(partyOffset))
+            ImGui.TextWrapped("組隊任務中，飛天遁地由隊長統一設定。下方個人設定在任務結束後生效。");
         ImGui.Text("座標Y軸偏移");
         float offset = _configuration.MovementYSubtract;
         if (ImGui.SliderFloat("米##YAxis", ref offset, -15f, 15f, "%.1f"))

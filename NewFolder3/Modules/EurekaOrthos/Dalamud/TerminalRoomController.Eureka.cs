@@ -13,9 +13,13 @@ internal sealed partial class TerminalRoomController
     private DateTime orthosStart, orthosProgress, orthosYield;
     private Vector3 orthosLast;
     private bool orthosDescentDone;
+    private readonly EurekaTerminalRoute.BridgeProgress bridgeProgress = new();
+    private int bridgeStage;
 
     internal void ReleaseOrthos()
     {
+        bridgeProgress.Reset();
+        bridgeStage = 0;
         orthosMove?.Dispose();
         orthosMove = null;
     }
@@ -87,7 +91,7 @@ internal sealed partial class TerminalRoomController
             orthosProgress = now;
             orthosLast = pos;
         }
-        if ((now - orthosProgress).TotalSeconds > 8)
+        if (!bridge && (now - orthosProgress).TotalSeconds > 8)
         {
             ReleaseOrthos();
             StopResultReview($"第{floor}层固定路线第{index}点无法前进，已停止移动。", now);
@@ -95,8 +99,35 @@ internal sealed partial class TerminalRoomController
         }
         _ctx.StatusLine = Status = bridge ? "99层已通关，经桥面前往传送装置。" :
             $"100层沿通道前往领奖台（{index}/{path.Length - 1}）。";
-        if (DirectMovementController.ActiveOwner is { } owner && owner != orthosMove?.Name) return true;
-        var delta = path[index] - pos;
+        if (DirectMovementController.ActiveOwner is { } owner && owner != orthosMove?.Name)
+        {
+            bridgeProgress.Reset();
+            if (bridge && bridgeStage != -1)
+            {
+                RecordReplayEvent("orthos-bridge-yield", new { floor, index, owner, pos.X, pos.Y, pos.Z });
+                bridgeStage = -1;
+            }
+            return true;
+        }
+        var goal = path[index];
+        if (bridge)
+        {
+            var step = bridgeProgress.Observe(index, pos, now);
+            goal = step.Goal;
+            if (step.Stage != bridgeStage)
+            {
+                bridgeStage = step.Stage;
+                RecordReplayEvent("orthos-bridge-recovery", new { floor, index, bridgeStage, pos.X, pos.Y, pos.Z,
+                    nextX = goal.X, nextZ = goal.Z });
+            }
+            if (step.Stage == 3)
+            {
+                ReleaseOrthos();
+                StopResultReview($"99层桥面第{index}点两次回正后仍无法前进，已保留现场。", now);
+                return true;
+            }
+        }
+        var delta = goal - pos;
         orthosMove ??= new("Orthos terminal");
         orthosMove.SetWorldDirectionalInput(new(delta.X, delta.Z));
         return true;

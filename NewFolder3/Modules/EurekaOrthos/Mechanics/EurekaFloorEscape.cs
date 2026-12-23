@@ -57,16 +57,27 @@ public sealed class EurekaFloorEscape
     private readonly GridAStar.Search search = new();
     private readonly List<Vector3> path = [];
 
+    // A drone continues casting after death. Keep the real persistent timing for validation.
+    private static bool Drone(EncounterPlanningSnapshot s, EncounterHazard h) =>
+        s.Territory == 1108 && h is { ActionId: 32874, Kind: EncounterHazardKind.Persistent };
+
+    public static bool UrgentExit(EncounterPlanningSnapshot? s, Vector2 feet, DateTime now) =>
+        s is { UsesDutyTerrain: true, BossOID: 0, BossDead: false, Territory: 1108 } &&
+        now >= s.CapturedAt && now - s.CapturedAt <= TimeSpan.FromMilliseconds(500) &&
+        s.Hazards.Any(h => (Drone(s,h) || h.ActionId == 32931) &&
+            (h.ExpiresAt ?? h.Activation.AddMilliseconds(800)) >= now &&
+            EncounterHazardRules.Clearance(h, feet) < 1.5f);
+
     // Only nearby ordinary-floor raidwides take ownership away from pursuit.
     // Once acquired, a cast keeps control until its threat has actually retired.
     public static bool ShouldOwnMovement(EncounterPlanningSnapshot snapshot, Vector2 position, DateTime now, bool active)
     {
         if (snapshot is not { UsesDutyTerrain: true, BossOID: 0, BossDead: false, Displacement: null,
                 Knockbacks.Length: 0 } || snapshot.Territory is < 1099 or > 1108) return false;
-        return snapshot.Hazards.Any(h => h is { Kind: EncounterHazardKind.Impact } &&
+        return snapshot.Hazards.Any(h => (h.Kind == EncounterHazardKind.Impact || Drone(snapshot,h)) &&
             h.Activation <= now.AddSeconds(16) && (h.ExpiresAt ?? h.Activation.AddMilliseconds(250)) >= now &&
             (active || IsKnightSwing(snapshot, h) ||
-                h.Activation >= now && EncounterHazardRules.Clearance(h, position) < PreferredMargin));
+                (h.Activation >= now || Drone(snapshot,h)) && EncounterHazardRules.Clearance(h, position) < PreferredMargin));
     }
 
     // A ranged player already clear of the swing must not chase back to melee
@@ -80,6 +91,23 @@ public sealed class EurekaFloorEscape
         snapshot.Hints is not ({ KeepMoving: true } or { Mode: not EncounterMovementMode.Normal }
             or { Goals.Length: > 0 } or { StackGoals.Length: > 0 }) &&
         snapshot.Hazards.All(h => IsKnightSwing(snapshot,h) && EncounterHazardRules.Clearance(h,feet) >= 1f);
+
+    // Reject a lethal reversal only for a single thump. Allow bends to verified cover,
+    // multi-hazard tradeoffs and any validated zero-hit route.
+    public static bool ThumpBacktrack(EncounterPlanningSnapshot? s, EncounterRoute route, Vector2 feet)
+    {
+        if (route.PredictedHits <= 0 || s is not { Territory: 1106, UsesDutyTerrain: true, BossOID: 0,
+            Hazards: [{ ActionId: 32680 } h] } || EncounterHazardRules.Clearance(h, feet) >= StopMargin) return false;
+        var raw = h.Shape is EurekaCoveredAOE cover ? cover.Uncovered : h.Shape;
+        if (raw is not SDCircle disk || route.Points.Any(p => EncounterHazardRules.Clearance(h, p.Position) >= StopMargin))
+            return false;
+        var center = new Vector2(disk.Center.X, disk.Center.Z);
+        float current = Vector2.Distance(feet, center);
+        foreach (var pt in route.Points.Skip(1))
+            if (Vector2.DistanceSquared(feet, pt.Position) > .04f)
+                return Vector2.Distance(pt.Position, center) < current - .15f;
+        return false;
+    }
 
     // Do not exchange an outward escape for a still-lethal route which
     // first walks back across Gamma. A validated detour always takes priority.
@@ -113,11 +141,19 @@ public sealed class EurekaFloorEscape
             return null;
         token.ThrowIfCancellationRequested();
         var impacts = snapshot.Hazards;
-        // Persistent hazards and compound mechanics still use the general timed solver.
-        if (impacts.Any(h => h.Kind != EncounterHazardKind.Impact || h.BlocksTerrain)) return null;
+        // Only an observed drone countdown has a known pre-blast escape window.
+        if (impacts.Any(h => h.BlocksTerrain || h.Kind != EncounterHazardKind.Impact &&
+            (!Drone(snapshot,h) || h.Activation <= q.Now))) return null;
         var future = impacts.Where(h => h.Activation >= q.Now).ToArray();
         if (future.Length == 0) return null;
         double first = (future.Min(h => h.Activation) - q.Now).TotalSeconds;
+        // A harmless earlier cast used to cut off every route to a later thump.
+        // Keep all hazards in validation, including the exact position at the earlier hit.
+        if (snapshot.Territory == 1106 && future.Length > 1 && future.Any(h => h.ActionId == 32680))
+        {
+            var exposed = future.Where(h => EncounterHazardRules.Clearance(h, q.Position) < PreferredMargin).ToArray();
+            if (exposed.Length > 0) first = (exposed.Min(h => h.Activation) - q.Now).TotalSeconds;
+        }
         double last = (future.Max(h => h.Activation) - q.Now).TotalSeconds;
         if (last > 16) return null;
         var old = q.Continuation is { Reason: Reason, Points.Length: >= 2 } previous ? previous : null;
@@ -162,7 +198,8 @@ public sealed class EurekaFloorEscape
         // Keep the validated destination across the hazard edge until resolution.
         var claw = future.FirstOrDefault(h => h.ActionId == 33193).Shape as EurekaSweep;
         var sweep = future.FirstOrDefault(h => h.ActionId == 32893).Shape as EurekaSweep;
-        var circle = future.FirstOrDefault(h => h.ActionId is 32971 or 32656).Shape as SDCircle;
+        var circle = future.FirstOrDefault(h => Drone(snapshot,h) ||
+            snapshot.Territory == 1108 && h.ActionId == 32931 || h.ActionId is 32971 or 32656).Shape as SDCircle;
         EncounterRoute? backup = null;
         if (old != null)
         {
@@ -214,7 +251,8 @@ public sealed class EurekaFloorEscape
             for (int i = 0; i < 24; ++i)
             {
                 float angle = heading + (i % 2 == 0 ? -(i / 2) : (i + 1) / 2) * (MathF.PI / 12);
-                var stop = center + (circle.Radius + 2.6f) * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                float reserve = snapshot.Territory == 1108 ? 1.6f : 2.6f;
+                var stop = center + (circle.Radius + reserve) * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
                 if (Build([stop], 0) is { } safe) return safe;
             }
         }

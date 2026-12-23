@@ -40,7 +40,7 @@ internal sealed partial class FloorExplorationController
             !_ctx.Duty.IsInDuty || _ctx.Duty.IsTransitioning || _ctx.Duty.StateReadFailed ||
             _ctx.Duty.Floor != Floor || _ctx.Duty.PassageOpen || !EurekaRuntime.Enabled ||
             !EurekaFloorPolicy.Matches(3, Service.ClientState.TerritoryType, Floor) ||
-            Service.LocalPlayer is not { IsDead: false } || Service.PartyList.Length > 1 ||
+            Service.LocalPlayer is not { IsDead: false } || !PartyScenario.AllowsController(sharedItem: true) ||
             _phase is not (FloorPhase.FloorSetup or FloorPhase.FloorActive)) return;
 
         bool combat = Service.Condition[ConditionFlag.InCombat];
@@ -78,10 +78,11 @@ internal sealed partial class FloorExplorationController
         return !IsDisposed && DungeonId == 3 && Kind == FloorRuntimeKind.Normal && _phase == FloorPhase.FloorActive &&
             dd != null && dd->DeepDungeonId == 3 && dd->Floor == Floor && dd->DeepDungeonBanId == 4 &&
             _ctx is { EntryReadyForDuty: true, StatusIsError: false, AttemptAborted: false,
-                DutyFailureObserved: false, FarmingPlan: { DungeonId: 3, FreeExploration: true } } &&
+                DutyFailureObserved: false, FarmingPlan: { DungeonId: 3 } } &&
+            (_ctx.FarmingPlan.FreeExploration || PartyScenario.Current != null) &&
             !_ctx.Token.IsCancellationRequested && _ctx.Duty.IsInDuty && !_ctx.Duty.IsTransitioning &&
             !_ctx.Duty.StateReadFailed && _ctx.Duty.DungeonId == 3 && _ctx.Duty.Floor == Floor && !_ctx.Duty.PassageOpen &&
-            Service.LocalPlayer is { IsDead: false } && Service.PartyList.Length <= 1 &&
+            Service.LocalPlayer is { IsDead: false } && PartyScenario.AllowsController(sharedItem: true) &&
             EurekaRuntime.TryRead(3, Service.ClientState.TerritoryType, Floor, Environment.TickCount64, out var frame) &&
             frame.Phase == EurekaPhase.OpenPassage && frame.AllowNewTargets;
     }

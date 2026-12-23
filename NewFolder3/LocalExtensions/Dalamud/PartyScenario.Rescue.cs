@@ -191,7 +191,7 @@ internal sealed partial class PartyScenario
                         pendingPhoenixTarget = seats[i].Name;
                         confirmUntil = now + 6000;
                         offeredRaise.Add(seats[i].Id);
-                        task.Send($"NF3P3 {task.Order.Id} RAISE {Floor} {i}");
+                        task.Send($"{PartyOrder.Prefix} {task.Order.Id} RAISE {Floor} {i}");
                         nextRescue = now + 10000;
                         return true;
                     }

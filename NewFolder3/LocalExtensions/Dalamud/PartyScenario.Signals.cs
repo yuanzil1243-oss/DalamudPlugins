@@ -29,8 +29,8 @@ internal sealed partial class PartyScenario
         bossGate.RequestReply(Environment.TickCount64);
     }
 
-    private bool SendArrival(int missing) => task.Send($"NF3P3 {task.Order.Id} IN {Floor} {missing}");
-    private bool SendBoss(int missing) => task.Send($"NF3P3 {task.Order.Id} BOSS {Floor} {missing}");
+    private bool SendArrival(int missing) => task.Send($"{PartyOrder.Prefix} {task.Order.Id} IN {Floor} {missing}");
+    private bool SendBoss(int missing) => task.Send($"{PartyOrder.Prefix} {task.Order.Id} BOSS {Floor} {missing}");
 
     private bool WaitForArrival()
     {
@@ -82,7 +82,7 @@ internal sealed partial class PartyScenario
         if (Held || Rescuing || !fullChests.TryAdd(chest, Environment.TickCount64 + 6500)) return;
         long now = Environment.TickCount64;
         if (task.Captain) AllocateRelief(self, ++signalNumber, slot, now);
-        else task.Send($"NF3P3 {task.Order.Id} FULL {Floor} {++signalNumber} {slot} 0 {DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
+        else task.Send($"{PartyOrder.Prefix} {task.Order.Id} FULL {Floor} {++signalNumber} {slot} 0 {DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
     }
 
     internal bool WaitingForSpace(uint chest) =>
@@ -111,7 +111,7 @@ internal sealed partial class PartyScenario
         if (!requests.Accept(policy, requester, sequence, recipient, slot, liveMask, now)) return;
         int grant = ++signalNumber;
         if (recipient == self) ReceiveGrant(self, grant, slot, recipient, now);
-        else task.Send($"NF3P3 {task.Order.Id} USE {Floor} {grant} {slot} {recipient} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
+        else task.Send($"{PartyOrder.Prefix} {task.Order.Id} USE {Floor} {grant} {slot} {recipient} {DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
     }
 
     private void ReceiveGrant(int leader, int seq, uint slot, int recipient, long now)

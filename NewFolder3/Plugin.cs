@@ -275,10 +275,13 @@ public sealed partial class Plugin : IDalamudPlugin, IDisposable
         try { _application.Update(framework); }
         catch { _localSpeed.RevokeForHostError(); _antiDisplacement.RevokeForHostError(); _forcedMovement.RevokeForHostError(); throw; }
         finally { FlushTriggerCounters(); }
+        float? partyHeight = _application.ResolvePartyHeight();
+        _yAxis.SetPartyHeight(partyHeight);
 #if NEWFOLDER3_U_MODULE
-        _yAxis.UpdateEurekaHeight(_application);
+        if (partyHeight == null) _yAxis.UpdateEurekaHeight(_application);
 #endif
         _yAxis.Update(_application.CurrentDeepDungeonState);
+        _application.ObservePartyHeight(partyHeight, _yAxis.ActualYOffset);
         _communityEvidenceCollector?.ObserveRunState(
             _application.IsRunActive,
             _configuration.Fsd.UseDetailedMap,

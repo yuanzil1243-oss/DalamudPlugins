@@ -2,22 +2,22 @@
   {
     "Author": "John Smith / Yuzi",
     "Name": "NewFolder3",
-    "Punchline": "优化妖宫 50 层流沙避险，新增组队测试引导",
+    "Punchline": "优化 U 宫避险与过桥，组队测试升级 NF3P4",
     "InternalName": "NewFolder3",
     "IconUrl": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/NewFolder3/icon.png",
-    "AssemblyVersion": "0.7.55.2518",
+    "AssemblyVersion": "0.7.55.2519",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "LoadRequiredState": 0,
     "LoadSync": false,
     "CanUnloadAsync": false,
     "RepoUrl": "https://github.com/yuanzil1243-oss/DalamudPlugins",
-    "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2518。优化妖宫 50 层流沙避险，组队协作（测试）新增操作指引，请全队使用同版。建议 4 名远程 DPS，未适配正攻。支持内置及外部循环。队员默认自动响应小队队长，可在组队页关闭。四宫支持在副本外启动或继续时自动传送、导航至入口并交互，U 宫经伯内尔前往八剑士前庭。传送可能消耗金币或传送券。内置机工士循环在天宫 21–29 层保留野火给 Boss，按目标预计存活时间、热量与已接战目标调整超荷时机。优化 U 宫巨猿避险、追怪卡位脱困与内置黑魔开怪和冰阶段补雷。死宫与 U 宫奖励层和结算休息区支持移速调整。优化 U 宫凛冬之风避险、笠头螈选怪、恢复药复查与开门后搜箱，修正内置黑魔冰阶段悖论。支持 U 宫自由探索、普通下底、成就下底和强化与兑换。内置地宫循环（实验）默认关闭，支持四个地宫的机工士及 U 宫、妖宫的黑魔法师。开箱无响应时自动靠近、换方向，8 秒后跳过。保留存档可选择依次完成两个存档。修复强化与兑换时面板误读另一楼层组的详细地图。移速调整覆盖读条期间游戏允许的移动。修复朝圣交错路杜松香满仓后反复开启同一口银箱的问题。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫 21–30、31–40 两份详细地图（2026-12-09.1）。",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/dist/NewFolder3/0.7.55.2518/NewFolder3.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/dist/NewFolder3/0.7.55.2518/NewFolder3.zip",
-    "LastUpdate": 1798001971,
+    "Description": "基于原作者 0.7.55.25 的修改版 0.7.55.2519。组队测试协议 NF3P4，需全队同步更新。优化妖宫 50 层流沙避险，组队协作（测试）新增操作指引，请全队使用同版。建议 4 名远程 DPS，未适配正攻。支持内置及外部循环。队员默认自动响应小队队长，可在组队页关闭。四宫支持在副本外启动或继续时自动传送、导航至入口并交互，U 宫经伯内尔前往八剑士前庭。传送可能消耗金币或传送券。内置机工士循环在天宫 21–29 层保留野火给 Boss，按目标预计存活时间、热量与已接战目标调整超荷时机。优化 U 宫巨猿避险、追怪卡位脱困与内置黑魔开怪和冰阶段补雷。死宫与 U 宫奖励层和结算休息区支持移速调整。优化 U 宫凛冬之风避险、笠头螈选怪、恢复药复查与开门后搜箱，修正内置黑魔冰阶段悖论。支持 U 宫自由探索、普通下底、成就下底和强化与兑换。内置地宫循环（实验）默认关闭，支持四个地宫的机工士及 U 宫、妖宫的黑魔法师。开箱无响应时自动靠近、换方向，8 秒后跳过。保留存档可选择依次完成两个存档。修复强化与兑换时面板误读另一楼层组的详细地图。移速调整覆盖读条期间游戏允许的移动。修复朝圣交错路杜松香满仓后反复开启同一口银箱的问题。未开启主动挖宝也会拾取已现身的埋藏宝箱；自由探索指定层段可只用感知不盲踩。保留原有循环、保档、配置和触发计数，附妖宫 21–30、31–40 两份详细地图（2026-12-09.1）。",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/dist/NewFolder3/0.7.55.2519/NewFolder3.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/dist/NewFolder3/0.7.55.2519/NewFolder3.zip",
+    "LastUpdate": 1798041544,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "Changelog": "0.7.55.2518 优化朝圣交错路 50 层追踪与击退重叠时的选路，提前回石头重置流沙，保留进沙抗风机制。组队页标注测试模式，增加队长、队员操作指引和等待排查。建议 4 名远程 DPS，尚未适配正攻。50 层改动及多人全流程仍待实战验证。"
+    "Changelog": "0.7.55.2519 优化 U 宫大脚巨猿避险、整备工恐惧与邪圣同时出现时的撤离、无人机自爆避让，增加 99 层通关后过桥纠偏。组队协作（测试）升级 NF3P4，全队需同步更新。队长同步本次任务的高度设置，修复重复选档、楼层短暂缺失，优化 U 宫 Boss、共享道具与特殊机制避让。建议 4 名远程 DPS，未适配正攻。以上改动仅离线验证，多人全流程待实测。"
   }
 ]

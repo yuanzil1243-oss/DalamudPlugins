@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Dalamud.Plugin.Services;
 using DeepDungeon.Fsd.Core;
+using DD = DeepDungeon.Fsd.Runtime;
 using DeepDungeon.Fsd.Dalamud;
 using DeepDungeon.Fsd.Dalamud.GameState;
 using DeepDungeon.Fsd.Dalamud.Runtime;
@@ -16,6 +17,8 @@ internal static class Program
     {
         int passed = 0;
         passed += Run("party-policy", TestParty);
+        passed += Run("party-height-four-dungeons", TestPartyHeight);
+        passed += Run("party-entry-late-confirmation", TestPartyEntryGuard);
         passed += Run("party-roles-and-rescue", TestRescueRoles);
         passed += Run("party-boss-ready", TestPartyBoss);
         passed += Run("party-late-loader-and-loss", TestPartyArrival);
@@ -202,6 +205,75 @@ internal static class Program
             !PartyCooperation.TryFollowerSlot([full,empty], true, 21, 0, 100, out _), "no substitution");
     }
 
+    private static void TestPartyEntryGuard()
+    {
+        var grace = new PartyObservationGrace();
+        Assert(!grace.Expired(true, 1000) && !grace.Expired(true, 5999) && !grace.Expired(false, 6000) &&
+            !grace.Expired(true, 6100) && grace.Expired(true, 11100), "zero floor can recover, persistent loss stops");
+        foreach (bool prepared in new[] { false, true })
+        {
+            var guard = new PartyEntryGuard();
+            Assert(!guard.Blocks(EntryUiKind.ReadSaves), "fresh group needs local slot");
+            guard.Sent(EntryAction.SelectSave, 100);
+            if (!prepared)
+            {
+                Assert(!guard.Blocks(EntryUiKind.PartyChoice), "allow fixed party");
+                guard.Sent(EntryAction.SelectFixedParty, 200);
+                Assert(!guard.Blocks(EntryUiKind.FixedPartyConfirmation), "allow fixed confirmation");
+                guard.Sent(EntryAction.Confirm, 300);
+                Assert(!guard.Blocks(EntryUiKind.FloorChoice), "allow floor choice");
+                guard.Sent(EntryAction.SelectFloor, 400);
+                Assert(guard.Blocks(EntryUiKind.FloorChoice), "no duplicate floor");
+            }
+            Assert(guard.Blocks(EntryUiKind.None) && guard.Blocks(EntryUiKind.EntranceMenu) &&
+                guard.Blocks(EntryUiKind.ReadSaves) && !guard.Expired(1867, false), "parent exposed after 1467ms");
+            Assert(!guard.Expired(100000, true) && !guard.Blocks(EntryUiKind.DutyConfirmation), "late matching queue");
+            guard.Sent(EntryAction.Commence, 100010);
+            Assert(guard.Blocks(EntryUiKind.DutyConfirmation) && !guard.Expired(190009, false) &&
+                guard.Expired(190010, false), "single confirmation and bounded wait");
+        }
+    }
+
+    private static void TestPartyHeight()
+    {
+        var key = PartyPolicy.Fingerprint([12, 13, 14, 15]);
+        var policy = new PartyPolicy(15, 1, 3, 5, 61, 7, true);
+        var automatic = new PartyHeight(PartyHeightMode.Automatic);
+        var fixedHeight = new PartyHeight(PartyHeightMode.Fixed, -43);
+        var off = new PartyHeight(PartyHeightMode.Off);
+        for (uint dungeon = 1; dungeon <= 4; dungeon++)
+        {
+            int end = dungeon == 1 ? 200 : 100;
+            foreach (var height in new[] { automatic, fixedHeight, off, new PartyHeight(PartyHeightMode.Fixed, 150),
+                new PartyHeight(PartyHeightMode.Fixed, -150), new PartyHeight(PartyHeightMode.Fixed, 151),
+                new PartyHeight(PartyHeightMode.Fixed, -151), new PartyHeight(PartyHeightMode.Off, -70),
+                new PartyHeight(PartyHeightMode.Automatic, 1), new PartyHeight((PartyHeightMode)3) })
+            {
+                var order = new PartyOrder(100000, dungeon, 1, end, 0, policy, height);
+                var ok = PartyOrder.Read(order.Encode(key), key, 4, 100010, out var decoded);
+                Assert(ok == height.Valid && (!ok || decoded == order), "roundtrip with height");
+            }
+            for (int floor = 1; floor <= end; floor++)
+            {
+                var kind = DD.DeepDungeonFloorClassifier.Classify(dungeon, floor);
+                var state = new DD.DeepDungeonStateSnapshot(true, true, true, dungeon, (byte)floor, kind, false, 1);
+                bool mob = floor % 10 != 0 && !(floor == 99 && dungeon >= 3);
+                float Resolve(PartyHeight h, float? phase) => DD.PartyHeightPolicy.Resolve(h, dungeon, floor, state, true, phase);
+                Assert(Resolve(automatic, -7) == (mob ? -7 : 0) &&
+                    Resolve(automatic, 14) == (mob ? dungeon == 3 ? 14 : -7 : 0) &&
+                    Resolve(automatic, null) == (mob && dungeon != 3 ? -7 : 0) &&
+                    Resolve(fixedHeight, 14) == (mob ? -4.3f : 0) && Resolve(off, -7) == 0, "all floor rules");
+                Assert(DD.PartyHeightPolicy.Resolve(fixedHeight, dungeon, floor, state, false, null) == 0 &&
+                    DD.PartyHeightPolicy.Resolve(fixedHeight, dungeon, floor + 1, state, true, null) == 0 &&
+                    DD.PartyHeightPolicy.Resolve(fixedHeight, dungeon + 1, floor, state, true, null) == 0, "stale group");
+                foreach (var stale in new[] { state with { IsInDuty = false }, state with { IsValid = false },
+                    state with { IsInDeepDungeonTerritory = false }, state with { IsTransitioning = true },
+                    state with { FloorKind = DD.DeepDungeonFloorKind.Unknown } })
+                    Assert(DD.PartyHeightPolicy.Resolve(fixedHeight, dungeon, floor, stale, true, 14) == 0, "stale observation");
+            }
+        }
+    }
+
     private static void TestParty()
     {
         var key = PartyPolicy.Fingerprint([27, 11, 51]);
@@ -211,7 +283,7 @@ internal static class Program
         var p = new PartyPolicy(5, 2, 1, 4, 61, 3, true);
         var order = new PartyOrder(100000, 1, 51, 100, 0, p);
         var offer = order.Encode(key);
-        Assert(!PartyOrder.Read(offer.Replace("NF3P3", "NF3P2"), key, 3, 100100, out _), "incompatible protocol");
+        Assert(!PartyOrder.Read(offer.Replace(PartyOrder.Prefix, "NF3P3"), key, 3, 100100, out _), "incompatible protocol");
         Assert(PartyOrder.Read(offer, key, 3, 100100, out var parsed) && parsed == order, "dispatch round trip");
         Assert(!PartyOrder.Read(offer, key, 3, 200000, out _) &&
             !PartyOrder.Read(offer, key, 3, 1000, out _) &&

@@ -104,6 +104,15 @@ internal static class EurekaMissingMapMechanicChecks
             !EurekaFloorEscape.RejectPulseFallback(localPulse.Encounter, escape with { PredictedHits = 1 }, moving) &&
             !EurekaFloorEscape.RejectPulseFallback(snapshot, inward, moving), "reject only unsafe local pulse reversals");
         var hints = EncounterHintState.Empty with { ForbiddenDirections = [(new Angle(0), new Angle(MathF.PI / 4), now.AddSeconds(1))] };
+        var holy = new EncounterHazard(new SDCircle(new(0,13.1f),30),now.AddSeconds(4),
+            EncounterHazardKind.Impact,2) { ActionId=32931 };
+        var dual = snapshot with { Territory=1108, BossOID=0, Hazards=[holy], EurekaFitterFinish=now.AddSeconds(1),
+            Hints=hints with { LockedFacing=new Angle(MathF.PI), FacingExpire=now.AddSeconds(1) } };
+        Check(EurekaGazePolicy.OutwardStep(dual,now,Vector3.Zero,0) is { Y: < -.99f },
+            "U97 face away and retreat from the other fitter at 13m");
+        Check(EurekaGazePolicy.OutwardStep(dual with { Hazards=[holy with { Shape=new SDCircle(new(0,-13),30) }] },
+            now,Vector3.Zero,0)==null && EurekaGazePolicy.OutwardStep(dual,now.AddSeconds(2),Vector3.Zero,0)==null,
+            "U97 skip conflicting or expired gaze shortcut");
         float? facing = EurekaGazePolicy.Heading(hints, now, 0);
         Check(facing.HasValue && Math.Abs(facing.Value) > MathF.PI / 4 + .1f, "gaze-only assistance chooses a safe heading without terrain");
         Check(EurekaGazePolicy.Heading(hints, now, MathF.PI) == MathF.PI, "safe facing is retained instead of spinning");

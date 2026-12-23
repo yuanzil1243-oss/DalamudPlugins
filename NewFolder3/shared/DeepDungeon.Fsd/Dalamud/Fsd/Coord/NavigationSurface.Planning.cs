@@ -160,6 +160,8 @@ internal sealed partial class NavigationSurface
         if (!NativeDisplacementObservation.SameMotion(before, current))
             return "displacement-changed";
 #if NEWFOLDER3_U_MODULE
+        if (EurekaFloorEscape.ThumpBacktrack(snapshot, route, _observed.Position))
+            return "u-thump-unsafe-reversal";
         if (_eurekaLocalTerrain != null && EurekaFloorEscape.RejectPulseFallback(snapshot, route, _observed.Position))
             return "u-pulse-no-safe-exit";
 #endif

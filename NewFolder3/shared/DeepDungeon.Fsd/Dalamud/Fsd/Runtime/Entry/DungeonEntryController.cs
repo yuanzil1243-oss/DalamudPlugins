@@ -48,6 +48,8 @@ internal sealed class DungeonEntryController : IDisposable
         _strictSlot = strictSlot;
     }
 
+    private readonly PartyEntryGuard partyEntry = new();
+
     public void Prepare(RunContext context)
     {
         _context = context;
@@ -101,6 +103,17 @@ internal sealed class DungeonEntryController : IDisposable
         if (ui.Kind != EntryUiKind.None) _navigation?.Cancel();
         if (!ctx.Duty.IsInDuty && ui.QueuePending && ui.QueueMatches)
             DeepDungeonUi.CloseSaveAndMenuIfNoModal();
+        if (PartyScenario.Current != null && !ctx.Duty.IsInDuty)
+        {
+            if (partyEntry.Expired(now, ui.QueuePending && ui.QueueMatches))
+                return Fail("組隊入場申請長時間無回應，已停止並保留存檔。");
+            if (partyEntry.Blocks(ui.Kind))
+            {
+                _navigation?.Cancel();
+                SetStatus("組隊入場已提交，等待下一步確認或過圖。");
+                return Result;
+            }
+        }
         if (_verifyOnly)
         {
             if (ctx.Duty.IsInDuty) return Fail("存檔驗證期間不應入場。");
@@ -218,7 +231,11 @@ internal sealed class DungeonEntryController : IDisposable
         // Opening the read-only list is safe on a still-matching entrance menu.
         _dispatch.RecordDispatch(now, sent && decision.Action != EntryAction.OpenSaves
             ? new(decision.Action.ToString(), confirmation) : null);
-        if (sent) _lastNativeRequestAt = now;
+        if (sent)
+        {
+            _lastNativeRequestAt = now;
+            if (PartyScenario.Current != null) partyEntry.Sent(decision.Action, now);
+        }
         SetStatus(sent ? decision.Reason : "原生操作未送出；等待重試。");
         ctx.RecordDiagnostic?.Invoke("entry-action", new { action = decision.Action.ToString(), ui.Kind,
             ui.Addon, ui.AddonId, sourceSlot = SourceSlot, floor = SourceFloor, sent });

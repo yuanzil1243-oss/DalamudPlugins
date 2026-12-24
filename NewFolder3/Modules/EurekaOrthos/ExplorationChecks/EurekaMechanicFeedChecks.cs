@@ -18,6 +18,11 @@ internal static class EurekaMechanicFeedChecks
 
         int checks = EurekaRotationChecks.Run(gameData);
         void Check(bool ok, string why) { checks++; if (!ok) throw new Exception(why); }
+        var mealSheet = gameData.GetExcelSheet<Lumina.Excel.Sheets.Item>()!;
+        var meals = mealSheet.Where(i => i.ItemUICategory.RowId is 45 or 46 && DungeonFoodAssist.IsMeal(i)).ToArray();
+        Check(meals.Length > 400 && meals.All(i => i.ItemAction.Value.Data[0] == 48 &&
+            i.ItemAction.Value.Data[2] > 600 && (!i.CanBeHq || i.ItemAction.Value.DataHQ[0] == 48)),
+            "meal selector verifies actual NQ and HQ action rows");
         var logMessages = gameData.GetExcelSheet<Lumina.Excel.Sheets.LogMessage>()!;
         foreach (var id in new uint[] { 7961, 10269 })
             Check(logMessages.GetRow(id).Text.ToString().Contains("能够感受到强大魔物的气息"),

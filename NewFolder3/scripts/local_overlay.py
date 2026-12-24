@@ -91,6 +91,7 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/FsdApplication.Commands.cs',
  'shared/DeepDungeon.Fsd/Dalamud/FsdApplication.cs',
  'shared/DeepDungeon.Fsd/Runtime/FarmingSession.cs','shared/DeepDungeon.Fsd/Runtime/FarmingSettings.cs',
+ 'shared/DeepDungeon.Fsd/Runtime/FsdSettings.cs',
  'shared/DeepDungeon.Fsd/Runtime/FsdControlContracts.cs','shared/DeepDungeon.Fsd/Runtime/FsdRotationSettings.cs',
  'shared/DeepDungeon.Fsd/Runtime/RunOptions.cs','tests/NewFolder3.ContractTests/NewFolder3.ContractTests.csproj',
  'shared/DeepDungeon.Fsd/Runtime/RunOptions.cs','tests/NewFolder3.ContractTests/Program.cs',

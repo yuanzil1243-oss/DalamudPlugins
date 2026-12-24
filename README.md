@@ -1,12 +1,16 @@
 # Yuzi · Dalamud 插件库
 
-当前发布 **NewFolder3 0.7.55.2519**，基于官方 .25，附对应源码、扩展壳与校验文件。
+当前发布 **NewFolder3 0.7.55.2520**，基于官方 .25，附对应源码、扩展壳与校验文件。
 
 卫月第三方库链保持：
 
 ```text
 https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmaster.json
 ```
+
+## 自动进食
+
+在 FSD 页「通用輔助」勾选「自動使用食物」，搜索并选择一种食物。四宫通用，手动探索也生效。优先使用 HQ，没有时改用同种 NQ。普通层剩余不足 5 分钟、Boss 开战前不足 10 分钟时补充。默认关闭，组队成员各自设置。
 
 ## U 宫更新
 
@@ -24,9 +28,9 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 默认关闭。先在 FSD 选择地宫，再到「说明」页的「自动输出」选择「内置地宫循环（实验）」。启用前请关闭外部循环和自动选敌。
 
-- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2519.md)
-- [安装包](dist/NewFolder3/0.7.55.2519/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2519/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2519/NewFolder3-overlay.zip)
-- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2519/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
+- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2520.md)
+- [安装包](dist/NewFolder3/0.7.55.2520/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2520/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2520/NewFolder3-overlay.zip)
+- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2520/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
 
 作者 John Smith / Yuzi；[原作者仓库](https://github.com/transparent-duck/NewFolder3)。独立的 NewFolder3ULab 不进入本库链。
 

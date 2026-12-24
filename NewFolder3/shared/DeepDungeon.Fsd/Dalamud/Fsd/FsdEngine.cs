@@ -255,6 +255,7 @@ namespace DeepDungeon.Fsd.Dalamud
         {
             try
             {
+                DungeonFoodAssist.Leave(_dutyState);
                 ClearPendingPassageFollowup();
                 ResetRoomPresentation();
 
@@ -310,6 +311,8 @@ namespace DeepDungeon.Fsd.Dalamud
                 _dutyState?.MarkOutsideDuty();
             }
             RefreshDeepDungeonStateSnapshot();
+            if (dutyStateOk && _currentInDeepDungeon && _dutyState != null)
+                UpdateFoodAssist(_dutyState);
 
             if (dutyStateOk && _currentInDeepDungeon && _dutyState?.IsTransitioning == false)
                 Map.FloorMapSource.ActiveLive?.Observe();

@@ -16,6 +16,9 @@ internal static class Program
     public static int Main()
     {
         int passed = 0;
+        passed += Run("food-global-config-and-meal-filter", TestMealSelection);
+        passed += Run("food-four-dungeons-and-boss", TestMealFloors);
+        passed += Run("food-receipts-retries-and-boss-timeout", TestMealReceipt);
         passed += Run("party-policy", TestParty);
         passed += Run("party-height-four-dungeons", TestPartyHeight);
         passed += Run("party-entry-late-confirmation", TestPartyEntryGuard);
@@ -203,6 +206,56 @@ internal static class Program
             !PartyCooperation.TryFollowerSlot([full,full with { Index = 0 }], true, 21, null, 100, out _) &&
             !PartyCooperation.TryFollowerSlot([full with { FailedRun = true }], true, 21, 1, 100, out _) &&
             !PartyCooperation.TryFollowerSlot([full,empty], true, 21, 0, 100, out _), "no substitution");
+    }
+
+    private static void TestMealSelection()
+    {
+        var old = JsonSerializer.Deserialize<DD.FsdSettings>("{}")!;
+        Assert(!old.AutoUseFood && old.FoodItemId == 0, "existing installs opt in");
+        old.AutoUseFood = true;
+        old.FoodItemId = 49248;
+        var saved = JsonSerializer.Deserialize<DD.FsdSettings>(JsonSerializer.Serialize(old))!;
+        Assert(saved.AutoUseFood && saved.FoodItemId == 49248, "persist a single base item ID");
+        Assert(DungeonFoodPolicy.IsMeal(46,48,1800) && DungeonFoodPolicy.IsMeal(45,48,1800) &&
+            !DungeonFoodPolicy.IsMeal(86,48,0) && !DungeonFoodPolicy.IsMeal(46,49,1800),
+            "filter unrelated action parameters");
+        Assert(DungeonFoodPolicy.ChooseQuality(2,1) == true && DungeonFoodPolicy.ChooseQuality(0,1) == true &&
+            DungeonFoodPolicy.ChooseQuality(1,0) == false && DungeonFoodPolicy.ChooseQuality(0,0) == null,
+            "HQ first, NQ fallback, no food means no dispatch");
+    }
+
+    private static void TestMealFloors()
+    {
+        for (uint d = 1; d <= 4; ++d)
+        {
+            int last = d == 1 ? 200 : 100;
+            bool Can(int floor, bool open=false, bool fought=false, bool ban=false, bool busy=false, bool danger=false) =>
+                DungeonFoodPolicy.Allowed(d,floor,DD.DeepDungeonFloorClassifier.Classify(d,floor)==DD.DeepDungeonFloorKind.Boss,
+                    open,fought,ban,busy,danger);
+            int boss = d >= 3 ? 99 : last - 10;
+            Assert(Can(1) && Can(1,true,true) && Can(boss) && !Can(boss,true) && !Can(boss,false,true) &&
+                !Can(last) && !Can(0), "boss pre-pull only, skip reward and loading");
+            Assert(!Can(1,ban:true) && !Can(1,busy:true) && !Can(1,danger:true), "respect item and mechanic restrictions");
+        }
+        Assert(DungeonFoodPolicy.Due(0,false) && DungeonFoodPolicy.Due(299.9f,false) &&
+            !DungeonFoodPolicy.Due(300,false) && DungeonFoodPolicy.Due(599,true) &&
+            !DungeonFoodPolicy.Due(600,true) && !DungeonFoodPolicy.Due(-1,true), "strict five and ten minutes");
+    }
+
+    private static void TestMealReceipt()
+    {
+        var watch = new DungeonFoodPolicy();
+        Assert(!watch.WaitingForBoss(0), "no request cannot delay pull");
+        watch.Sent(100,3,95);
+        Assert(watch.Observe(500,3,94)==DungeonFoodPolicy.Receipt.Waiting && watch.WaitingForBoss(500) &&
+            !watch.WaitingForBoss(2600), "bounded wait on unchanged status");
+        Assert(watch.Observe(2700,3,1800)==DungeonFoodPolicy.Receipt.Confirmed, "buff confirmation");
+        watch.Sent(9000,2,0);
+        Assert(watch.Observe(9300,1,0)==DungeonFoodPolicy.Receipt.Consumed && watch.RetryAt>=39300,
+            "last HQ consumed before buff appears cannot immediately spend NQ");
+        watch.Sent(50000,1,0);
+        Assert(watch.Observe(56001,1,0)==DungeonFoodPolicy.Receipt.TimedOut && watch.RetryAt>56001 &&
+            !watch.WaitingForBoss(56001), "no receipt backs off without blocking boss");
     }
 
     private static void TestPartyEntryGuard()

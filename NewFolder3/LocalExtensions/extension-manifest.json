@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "upstreamVersion": "0.7.55.25",
   "upstreamCommit": "0784c86668e547380baac8d37adc547369dab3ac",
-  "localRevision": 19,
+  "localRevision": 20,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2519",
+  "localVersion": "0.7.55.2520",
   "features": [
+    "four-dungeon-automatic-food-hq-first",
     "party-nf3p4-height-sync-save-and-boss-preview",
     "orthos-thump-fitter-drone-bridge-recovery",
     "pt50-sand-reset-before-wind-and-party-preview-guide",

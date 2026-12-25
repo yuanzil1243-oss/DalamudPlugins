@@ -23,6 +23,8 @@ internal static class EurekaMechanicFeedChecks
         Check(meals.Length > 400 && meals.All(i => i.ItemAction.Value.Data[0] == 48 &&
             i.ItemAction.Value.Data[2] > 600 && (!i.CanBeHq || i.ItemAction.Value.DataHQ[0] == 48)),
             "meal selector verifies actual NQ and HQ action rows");
+        Check(meals.Any(i => i.ItemAction.Value.Action.Value.CooldownGroup == 0),
+            "native meal readiness must support items with no recast group");
         var logMessages = gameData.GetExcelSheet<Lumina.Excel.Sheets.LogMessage>()!;
         foreach (var id in new uint[] { 7961, 10269 })
             Check(logMessages.GetRow(id).Text.ToString().Contains("能够感受到强大魔物的气息"),
@@ -56,6 +58,26 @@ internal static class EurekaMechanicFeedChecks
             ctx.Update(new(at.AddSeconds(seconds), zone, (ushort)(zone - 202), 1, 2, [], [], actors) { Events = events });
             return ctx.Capture() ?? throw new Exception("U encounter snapshot missing");
         }
+        // PT86, 2026-12-25. Original destination was reported safe (+0.918m).
+        var kama = Actor(6, 18733, new(305.623f, -354.574f)) with { NameID = 14204, Rotation = -66.273f * MathF.PI / 180 };
+        var hitPoint = new WPos(300.69373f, -350.93982f);
+        var kickHeading = -76.853f * MathF.PI / 180;
+        var kick = new EncounterCastStarted(6, new(43132, true, 6, kickHeading, kama.Position, 3, false));
+        EncounterHazard Kick(MechanicActorSnapshot enemy)
+        {
+            var zone = new EncounterContext();
+            zone.Update(new(at, 1289, 1040, 1, 0, [], [], [player with { Position = new(hitPoint.X, 0, hitPoint.Z) }, enemy])
+                { Events = [kick] });
+            return zone.CaptureOrdinary()!.Hazards.Single(h => h.ActionId == 43132);
+        }
+        var danger = Kick(kama);
+        Check(danger.Shape.Contains(hitPoint) && danger.Shape.Contains(new(299.855f, -353.201f)),
+            "PT86 Kama kick covers both start and lethal landing");
+        Check(!danger.Shape.Contains(new(301, -348)) && !danger.Shape.Contains(new(311, -354)),
+            "PT86 kick leaves flank and rear open");
+        Check(!Kick(kama with { NameID = 1 }).Shape.Contains(hitPoint), "Kama clearance is scoped to the caster");
+        Check(DungeonFoodAssist.NearHazard([danger], hitPoint) && !DungeonFoodAssist.NearHazard([danger], new(320, -354)),
+            "food waits for a nearby hazard, not a distant one");
         // PT50 wind starts, 2026-12-23. Reconstruct six opening snapshots
         // (including both wipes) with the observed chase geometry and timers.
         void CheckWind(float x, float z, float vx, float vz, float left, float cx, float cz, double chaseIn, float wind)

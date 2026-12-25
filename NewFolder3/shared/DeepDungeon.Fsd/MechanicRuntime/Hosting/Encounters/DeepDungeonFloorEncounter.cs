@@ -62,6 +62,14 @@ internal sealed class DeepDungeonFloorEncounter : EncounterModule
             _gazes[cast.Caster] = (cast.Action, gaze, false);
             return;
         }
+        // PT86 Kama: the lethal sample was 2.42m off the cast axis, outside the
+        // 1.5m table half-width. Cover ~11 degrees of heading drift across 8m
+        // without replacing the cast direction with the mob's live facing.
+        if (cast.Action == 43132 && context.Frame.Territory == 1289 && actor.NameID == 14204)
+        {
+            cast.BindImpact(new SDRect(cast.Origin, cast.Rotation, 9, .75f, 3.25f));
+            return;
+        }
         AOEShape? explicitShape = cast.Action switch
         {
             12415 => new AOEShapeDonut(9.5f, 41), 12432 => new AOEShapeDonut(8, 30),

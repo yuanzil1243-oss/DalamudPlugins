@@ -68,6 +68,7 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSite.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/CollectHoardOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/CoordPipeline.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ExitPassageOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSiteDriver.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/OpenChestOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/NavigationSurface.cs',

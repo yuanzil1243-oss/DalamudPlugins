@@ -6,7 +6,7 @@ namespace DeepDungeon.Fsd.Dalamud.Coord;
 
 /// <summary>
 /// Exit the floor through the passage: approach the projected walking point,
-/// hold at the selected beacon until transfer or eight seconds of contact.
+/// hold at the selected beacon until transfer. Only solo contact has an eight-second budget.
 /// One NavigateOp instance retargets per stage — the child claim is always
 /// the claim the pipeline sees, never overwritten with a different goal.
 /// Completion is a floor change / outer floor teardown, never nav arrival.
@@ -17,6 +17,7 @@ internal sealed class ExitPassageOp : FloorOperation
 
     private readonly NavigateOp _nav;
     private readonly int _floor;
+    private readonly Action<int>? _waitingForParty;
     private readonly ulong _actorId;
     private readonly int _passageRoom;
     private readonly Func<Vector3?> _walkingTarget;
@@ -37,11 +38,12 @@ internal sealed class ExitPassageOp : FloorOperation
     internal ExitPassageOp(
         Vector3 passageDestination, int floor, int passageRoom,
         Func<Vector3?> repositionAnchor, Func<Vector3?> passageTarget,
-        Func<Vector3?> passageActorTarget, ulong actorId)
+        Func<Vector3?> passageActorTarget, ulong actorId, Action<int>? waitingForParty = null)
         : base(FloorObjectiveKind.EnterPassage, OpPriority, MaxNavAttempts)
     {
         _nav = new NavigateOp(passageDestination, OpPriority, MaxNavAttempts, NavigationRange.MovementTolerance, repositionAnchor);
         _floor = floor;
+        _waitingForParty = waitingForParty;
         _passageRoom = passageRoom;
         _walkingTarget = passageTarget;
         _actorTarget = passageActorTarget;
@@ -132,6 +134,13 @@ internal sealed class ExitPassageOp : FloorOperation
                     _transitionWaitSeconds += authority.HeldDt;
                 if (_transitionWaitSeconds >= 8f)
                 {
+                    // Other players can still be crossing rooms. Do not blacklist a
+                    // live trigger. Displacement and actor loss are handled above.
+                    if (_waitingForParty != null)
+                    {
+                        _waitingForParty(_floor);
+                        return OpStatus.Running;
+                    }
                     Failure = FailureKind.PassageNoTransfer;
                     return OpStatus.Failed;
                 }

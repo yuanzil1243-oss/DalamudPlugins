@@ -17,6 +17,7 @@ internal sealed partial class PartyScenario
 
     private void ResetSignals(int floor)
     {
+        ResetDig();
         bossGate.Reset(floor);
         if (Arrival.Floor == 0) Arrival.Reset(floor);
         fullChests.Clear();
@@ -25,6 +26,7 @@ internal sealed partial class PartyScenario
 
     internal void ResyncFloor()
     {
+        RequestDigReply();
         Arrival.RequestReply(Environment.TickCount64);
         bossGate.RequestReply(Environment.TickCount64);
     }
@@ -55,6 +57,11 @@ internal sealed partial class PartyScenario
             (policy.Participants & 1 << sender) == 0 || !int.TryParse(fields[3], out int floor) ||
             floor <= 0 || floor != Floor) return;
         long now = Environment.TickCount64;
+        if (fields[2] == "DIG")
+        {
+            ReceiveDig(sender, fields, now);
+            return;
+        }
         if (fields.Length == 5 && int.TryParse(fields[4], out int missing) &&
             fields[2] is "BOSS" or "IN")
         {

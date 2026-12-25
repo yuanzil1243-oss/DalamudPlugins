@@ -173,6 +173,14 @@ Check(EurekaWorkPolicy.Adapt(plan with { DungeonId = 4 }, options, baseWork, 1, 
 Check(EurekaWorkPolicy.Adapt(plan, options, baseWork, 31, 1102).HarvestChests, "mapped assisted floor adopts U exploration policy");
 Check(EurekaWorkPolicy.Adapt(plan, options, baseWork, 101, 1109) == baseWork, "unsupported floor does not adopt U policy");
 
+foreach (var enabled in new[] { false, true })
+{
+    var partyPlan = plan with { PartyHoard = enabled, ExternalSave = true };
+    var partyOptions = new DeepDungeon.Fsd.Runtime.RunOptions { BandedEnabled = enabled, OpenGold = true, HarvestChestsRequired = true };
+    var work = EurekaWorkPolicy.Adapt(partyPlan, partyOptions, baseWork, 1, 1099);
+    Check(work.SearchHoard == enabled && work.HarvestChests, "U party dig independent of chest harvesting");
+}
+
 NewFolder3.YAxisPacketTests.Run();
 Console.WriteLine($"U宫探索检查通过：{checks}项；包含实际嵌入底图读取。未进行游戏内实测。");
 

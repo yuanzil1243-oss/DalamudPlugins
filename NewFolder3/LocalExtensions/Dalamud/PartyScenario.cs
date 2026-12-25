@@ -27,6 +27,12 @@ internal static class PartyRoster
         }
         return seats.OrderBy(x => x.Id).ToArray();
     }
+    // During split zoning the client may report a subset of the original
+    // party, even with a temporary local leader. Never use a subset to start.
+    internal static bool PartialDuringReturn(PartySeat[] expected, PartySeat[] seen) =>
+        (seen.Length < expected.Length || !seen.Any(member => member.Leader)) &&
+        seen.All(member => expected.Any(original => original.Id == member.Id));
+
     internal static string Key(PartySeat[] seats) => PartyPolicy.Fingerprint(seats.Select(x => x.Id));
 }
 
@@ -45,9 +51,15 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
     internal ulong FocusTarget { get; private set; }
     internal Vector3? CallerPosition { get; private set; }
     internal bool SharedItems => self == ActiveCaller;
-    internal bool MayUse(uint slot) => slot is FloorInitPlanner.StrengthPomanderSlotIndex or
-        FloorInitPlanner.SteelPomanderSlotIndex ? policy.CanUse(self, slot) : SharedItems;
-    internal bool Owns(int room) => !policy.Divide || room < 0 || policy.Owner(Floor, room, liveMask) == self;
+    internal bool MayUse(uint slot)
+    {
+        if (slot is FloorInitPlanner.IntuitionPomanderSlotIndex or FloorInitPlanner.SightPomanderSlotIndex &&
+            DigBoard is { Target: >= 0 } or { Resolved: true }) return false;
+        return slot is FloorInitPlanner.StrengthPomanderSlotIndex or FloorInitPlanner.SteelPomanderSlotIndex
+            ? policy.CanUse(self, slot) : SharedItems;
+    }
+    internal bool Owns(int room) => !policy.Divide || room < 0 ||
+        (DigBoard?.Owner(room) is >= 0 and var owner ? owner : policy.Owner(Floor, room, liveMask)) == self;
     internal int SearchPenalty(int room) => Owns(room) ? 0 : 2;
     private bool moduleHeld;
     internal bool Held => moduleHeld || context?.EntryReadyForDuty != true;
@@ -65,6 +77,8 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         ? team.ControllerReady &&
             (!sharedItem || team.SharedItems && !team.Rescuing)
         : Service.PartyList.Length <= 1;
+    internal bool Returning => entered && context is { DutyCompletionObserved: true, DutyFailureObserved: false,
+        TerminalRewardsRequired: false, AttemptAborted: false, StatusIsError: false };
     internal bool Travelling => entry != null || exit != null || rescueOwnsMovement;
     private DungeonEntryController? entry;
     private DungeonExitController? exit;
@@ -77,8 +91,19 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
     private int liveMask;
     private RunContext? context;
     private IExtensionDungeonAttempt? module;
-    private long unavailableSince, floorLoadedAt, deadAtClear;
+    private long unavailableSince, floorLoadedAt;
+    private long? clearedAt;
     private bool disposed;
+    private int reportedPassage;
+
+    internal void WaitingAtPassage(int floor)
+    {
+        if (context == null || Floor != floor || Held || IsComplete || Rescuing) return;
+        State = context.StatusLine = $"第 {floor} 層 · 已到傳送點，等待全隊集合與換層";
+        if (reportedPassage == floor) return;
+        reportedPassage = floor;
+        context.RecordDiagnostic?.Invoke("party-passage-wait", new { floor, self, participants = policy.Participants });
+    }
 
     public string Name => "組隊協作（測試）";
     public bool IsComplete { get; private set; }
@@ -94,7 +119,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         ctx.FarmingPlan = plan;
         ctx.EntryReadyForDuty = false;
         ctx.RunOptions.Set(new RunOptions { OpenGold = plan.OpenGold, OpenSilver = plan.OpenSilver,
-            OpenBronze = plan.OpenBronze, BandedEnabled = false,
+            OpenBronze = plan.OpenBronze, BandedEnabled = task.Order.Dig,
             HarvestChestsRequired = policy.Divide && policy.Chests != 0, LeaveMode = LeaveMode.AfterFinishDungeon,
             RequireValidatedAbandonPrompt = true });
         if (!ExtensionDungeonExecution.ValidateStart(plan.DungeonId, out var reason))
@@ -190,11 +215,19 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         ctx.EntryReadyForDuty = false;
         if (ctx.TerminalRewardsRequired || !DungeonCatalog.TryGetByDungeonId(plan.DungeonId, out var dungeon))
         { Hold("終局獎勵或出口未確認，保留現場。", true); return; }
-        exit ??= new(returnToEntrance: true, entranceNpcBaseId: dungeon.NpcDataId);
-        if (!exit.IsPrepared) exit.Prepare(ctx);
+        if (exit == null)
+        {
+            StopRescueMovement();
+            ctx.Navigator.CancelAll();
+            ctx.CombatAssist.Suspend();
+            exit = new(returnToEntrance: true, entranceNpcBaseId: dungeon.NpcDataId);
+            exit.Prepare(ctx);
+            ctx.RecordDiagnostic?.Invoke("party-return-start", new { group, Floor, task.Captain, ctx.Duty.IsInDuty });
+        }
         if (exit.Update() != ExitOutcome.Completed || !ctx.VerifyOrthosDelivery())
         { State = ctx.StatusLine ?? "等待退本"; return; }
         task.Completed = true;
+        ctx.RecordDiagnostic?.Invoke("party-return-complete", new { group, Floor, task.Captain });
         Hold("本組通關並已返回入口，存檔保留。", true);
     }
 
@@ -295,7 +328,33 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         if (!ctx.DutyCompletionObserved && ctx.Duty.IsBossFloor && ctx.Duty.PassageOpen &&
             !Service.DutyState.IsDutyStarted && !Service.Condition[ConditionFlag.InCombat])
             ctx.MarkDutyCompleted();
-        if (!ObserveRoster(out bool casualty))
+        if (Returning && exit != null) { Finish(ctx); return; }
+        bool rosterAvailable = ObserveRoster(out bool casualty);
+        if (Returning)
+        {
+            // Completion and rewards are authoritative. A missing HP sample
+            // cannot veto exit or mark a remote player dead.
+            clearedAt ??= now;
+            if (Pause.Hold(Floor, true))
+            { StopRescueMovement(); Hold("本層手動，等待恢復後退本"); return; }
+            if (ctx.TerminalStayRequested && facts.PlayerAlive)
+            {
+                StopRescueMovement();
+                Hold("等待終局獎勵與出口核對");
+                return;
+            }
+            if (PartyReturnPolicy.CanExit(ctx.DutyCompletionObserved, ctx.TerminalRewardsRequired, ctx.TerminalStayRequested,
+                facts.PlayerAlive, rosterAvailable && casualty, now - clearedAt.Value))
+            { Finish(ctx); return; }
+            if (!facts.PlayerAlive)
+            {
+                StopRescueMovement();
+                AcceptRaise();
+                Hold("通關，等待復活後退本");
+                return;
+            }
+        }
+        if (!rosterAvailable)
         {
             StopRescueMovement();
             if (unavailableSince == 0) unavailableSince = Environment.TickCount64;
@@ -306,20 +365,8 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         }
         unavailableSince = 0;
         Rescuing = casualty;
+        if (DigBoard != null) ObserveDigRoster();
         if (Pause.Hold(Floor, true)) { StopRescueMovement(); Hold("本層手動，下一層自動恢復"); return; }
-        if (!facts.PlayerAlive && ctx.DutyCompletionObserved && !ctx.TerminalRewardsRequired)
-        {
-            StopRescueMovement();
-            AcceptRaise();
-            if (deadAtClear == 0) deadAtClear = Environment.TickCount64;
-            if (Environment.TickCount64 - deadAtClear > 20000)
-            {
-                // The verified clear permits the normal exit controller to finish
-                // even if no resurrection offer reached this client.
-                Finish(ctx);
-                return;
-            }
-        }
         if (!facts.PlayerAlive)
         {
             StopRescueMovement();
@@ -328,7 +375,6 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             return;
         }
         if (WaitForArrival()) { Hold("等待參與隊員進入同一樓層"); return; }
-        if (exit != null && ctx.DutyCompletionObserved) { Finish(ctx); return; }
         if (UpdateRescue(ctx, casualty)) return;
         if (module != null && !module.Validate(ctx, out var error)) { Hold(error, true); return; }
         ctx.EntryReadyForDuty = true;

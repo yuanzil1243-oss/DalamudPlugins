@@ -58,6 +58,7 @@ internal partial class FsdEngine
     {
         if (message.LogKind != XivChatType.Party) return;
         if (message.Message.TextValue.StartsWith(PartyOrder.Prefix + " ", StringComparison.Ordinal) ||
+            message.Message.TextValue.StartsWith("NF3P4 ", StringComparison.Ordinal) ||
             message.Message.TextValue.StartsWith("NF3P3 ", StringComparison.Ordinal))
         {
             var player = message.Sender.Payloads.OfType<PlayerPayload>().FirstOrDefault();
@@ -118,7 +119,11 @@ internal partial class FsdEngine
                 if (ImGui.Button("停止協作")) _ddHost?.StopFsd("party-manual");
                 return;
             }
-            if (dispatch != null) return;
+            if (dispatch is { } pending)
+            {
+                if (ImGui.Button("停止協作")) pending.Cancelled = true;
+                return;
+            }
             if (IsRunActive || ProgressionPauseLocked) { ImGui.TextWrapped("請先結束目前任務。"); return; }
             if (!partyListening && Service.PartyList.Length is >= 2 and <= 4 &&
                 PartyRoster.Read().Any(s => s.Leader && s.Id == Service.PlayerState.ContentId))
@@ -168,7 +173,7 @@ internal partial class FsdEngine
                 ImGui.SetNextItemWidth(130);
                 ImGui.InputInt("集火起始層（0 分打，1 全程集火）", ref focus);
                 bool split = p.Divide;
-                ImGui.Checkbox("分房搜箱（可能繞路）", ref split);
+                ImGui.Checkbox("分房搜普通箱（可能繞路）", ref split);
                 ImGui.SameLine();
                 int boxes = PartyBit("金", p.Chests, 1);
                 ImGui.SameLine();
@@ -178,7 +183,7 @@ internal partial class FsdEngine
                 partySettings = new(members, caller, members & strength, members & steel, Math.Clamp(focus, 0, 200), boxes, split);
                 ImGui.Spacing();
                 ImGui.Separator();
-                ImGui.TextWrapped("僅分享設定不會啟動。自動調度請使用下方開始。也可手動設定。");
+                ImGui.TextWrapped("手動分享只含分工。組隊挖寶與高度由隊長按開始時統一同步。");
                 ImGui.BeginDisabled(Environment.TickCount64 < partyShareAfter || PartySelf < 0 || !partySeats[PartySelf].Leader);
                 if (ImGui.Button("發到隊伍頻道") && PartyStillMatches())
                 {

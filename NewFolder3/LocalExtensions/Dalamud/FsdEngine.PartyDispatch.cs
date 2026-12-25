@@ -29,6 +29,36 @@ internal sealed class PartyDispatch(PartyOrder order, int self, int leader)
     internal string Go => $"{PartyOrder.Prefix} {Order.Id} GO {Group}";
     internal bool Paused => (Barrier.Paused & 1 << Self) != 0;
     internal bool Attach => Group == Order.First && Order.Mode == 2;
+    internal bool Regrouping => Waiting && Group != Order.First;
+    internal void ResetReadiness(long now)
+    {
+        Barrier.BeginRound(Group, Captain && Regrouping);
+        Polls = Attempts = 0;
+        NextPoll = now + (Regrouping ? 4000 : 26000);
+        NextSend = now + 500 + 430 * Self;
+        ReleaseAfter = now + 1500;
+        if (Captain) StatePacket(Paused);
+    }
+
+    internal bool TryConfirmReturns(long now)
+    {
+        if (!Captain || !Regrouping || !Barrier.CollectingReturns || !Barrier.AllReported(Group)) return false;
+        if (now < ReleaseAfter) return true;
+        if (!Send($"{PartyOrder.Prefix} {Order.Id} CHECK {Group}"))
+        {
+            ReleaseAfter = now + (++Polls < 3 ? 2500 : 20000);
+            return true;
+        }
+        ReleaseAfter = now + 2500;
+        Barrier.ConfirmReturns(Leader);
+        Polls = 0;
+        NextPoll = now + 8000;
+        return true;
+    }
+
+    internal bool ObserveState(int sender, int seq, int ready, bool paused) =>
+        (!Regrouping || ready == Group) && Barrier.Observe(sender, seq, ready, paused);
+
     internal bool Prepared => Group != Order.First || Order.Mode == 1;
     internal string StatePacket(bool pause)
     {
@@ -42,7 +72,7 @@ internal partial class FsdEngine
 {
     private PartyDispatch? dispatch;
     private readonly Queue<(string Name, uint World, string Text)> inbox = new();
-    private bool subscribed, respond = true, useExisting;
+    private bool subscribed, respond = true, useExisting, partyDig;
     private PartyHeightMode partyHeightMode = PartyHeightMode.Automatic;
     private float partyHeightFixed = -7f;
     private int first = 1, last = 10;
@@ -58,15 +88,30 @@ internal partial class FsdEngine
         }
         ImGui.TextWrapped($"第 {task.Group}–{task.Group + 9} 層，目標 {task.Order.Last} 層");
         ImGui.TextWrapped($"隊長同步的飛天遁地：{task.Order.Height.Label}");
+        ImGui.TextWrapped(task.Order.Dig
+            ? "組隊挖寶 · " + (PartyScenario.Current?.DigStatus ?? "等待普通層")
+            : "組隊挖寶 · 關閉");
         if (observedPartyHeight is { } h && h.Order == task.Order.Id)
             ImGui.TextWrapped($"本機偏移：{h.Actual:+0.0;-0.0;0.0} 米" +
                 (h.Planned == h.Actual ? "" : $"（預期 {h.Planned:+0.0;-0.0;0.0} 米，未生效）"));
-        if (task.Waiting) ImGui.TextWrapped("等待參與者就緒及所有暫停發起人繼續。");
+        if (task.Completed)
+        {
+            ImGui.TextWrapped(partyNote.Length > 0 ? partyNote : "本組已通關，等待返回入口與重新核對小隊。");
+            return;
+        }
+        if (task.Regrouping)
+            ImGui.TextWrapped(task.Barrier.ConfirmingReturns ? "全員已報到，正在複核本組就緒與暫停狀態。" :
+                "已回入口，等待同隊成員出本並重新報到。本內外隊頻互不可見。");
+        else if (task.Waiting) ImGui.TextWrapped("等待參與者就緒及所有暫停發起人繼續。");
         for (int i = 0; i < partySeats.Length; i++)
         {
             if ((partySettings.Participants & 1 << i) == 0) continue;
             string status = (task.Barrier.Paused & 1 << i) != 0 ? "申請暫停" :
-                task.Waiting ? task.Barrier.Ready(i, task.Group) ? "已就緒" : "等待回覆" :
+                task.Regrouping && !task.Captain && i == task.Leader ? "等待隊長在本外放行" :
+                task.Regrouping && task.Captain && !task.Barrier.Ready(i, task.Group) ?
+                    task.Barrier.ConfirmingReturns ? "等待再次確認" : "等待出本報到" :
+                task.Waiting && !task.Captain && i == task.Leader ? "隊長 · 等待放行" :
+                task.Waiting ? task.Barrier.Ready(i, task.Group) ? "已就緒" : $"等待第 {task.Group} 層就緒回覆" :
                 task.Attach ? "接續中" : PartyScenario.Current is { } active &&
                     (active.Arrival.Missing & 1 << i) == 0 ? "已入場" : "等待入場";
             ImGui.TextUnformatted($"{partySeats[i].Name} · {status}");
@@ -83,8 +128,11 @@ internal partial class FsdEngine
         {
             if (PartyScenario.Current is { Floor: > 0 } scenario) scenario.ResyncFloor();
             else if (task.Captain && task.Released) task.Send(task.Go);
-            else if (task.Captain && task.Group == task.Order.First)
-                task.Send(task.Order.Encode(partyKey));
+            else if (task.Captain)
+            {
+                if (task.Group == task.Order.First) task.Send(task.Order.Encode(partyKey));
+                task.NextPoll = Environment.TickCount64 + 1800;
+            }
             else PublishState(task, task.Paused);
         }
         if (task.Waiting && Environment.TickCount64 - task.StartedAt > 30000 && task.Barrier.Paused == 0)
@@ -99,6 +147,9 @@ internal partial class FsdEngine
         var facts = CurrentDutyResumeScenario.ReadFacts(_dutyState, IsRunActive);
         uint dungeon = facts.InDuty ? facts.DungeonId : _configuration.Farming.DungeonId;
         ImGui.TextWrapped($"地宮：{ExtensionDungeonCatalog.ShortName(dungeon)}（本外沿用 FSD 選擇）");
+        ImGui.Checkbox("組隊挖寶（四宮，開始時同步）", ref partyDig);
+        if (partyDig)
+            ImGui.TextWrapped("自動分配相鄰房間，各自盲踩。找到後由發現者開箱，全隊完成或確認領取後下樓。普通箱分房可另選。");
         ImGui.TextUnformatted("飛天遁地（全隊，開始時同步）");
         if (ImGui.RadioButton("自動##party-height", partyHeightMode == PartyHeightMode.Automatic))
             partyHeightMode = PartyHeightMode.Automatic;
@@ -123,7 +174,7 @@ internal partial class FsdEngine
         if (facts.InDuty && !ContinueExplorationPolicy.TryAttach(facts, out floor, out partyNote)) return;
         var height = new PartyHeight(partyHeightMode, partyHeightMode == PartyHeightMode.Fixed
             ? (int)MathF.Round(partyHeightFixed * 10) : 0);
-        var order = new PartyOrder(PartyNow, dungeon, floor, last, facts.InDuty ? 2 : useExisting ? 1 : 0, partySettings, height);
+        var order = new PartyOrder(PartyNow, dungeon, floor, last, facts.InDuty ? 2 : useExisting ? 1 : 0, partySettings, height, partyDig);
         if (!PartyOrder.Read(order.Encode(partyKey), partyKey, partySeats.Length, PartyNow, out _) ||
             (partySettings.Participants & 1 << PartySelf) == 0)
         { partyNote = "請核對參與名單、起始層（1、11…）與目標層。"; return; }
@@ -162,13 +213,12 @@ internal partial class FsdEngine
                 true, true, false, out var template, out error, o.Dungeon))
         { partyNote = error.Length > 0 ? error : "請核對職業、角色存活、地宮與樓層。"; dispatch = null; return; }
         var p = o.Policy;
-        var plan = template! with { ExternalSave = true, ExternalSaveCharacter = facts.Character,
+        var plan = template! with { PartyHoard = o.Dig, ExternalSave = true, ExternalSaveCharacter = facts.Character,
             ExternalSaveJob = facts.Job, StartFloor = task.Group, OpenGold = (p.Chests & 1) != 0,
             OpenSilver = (p.Chests & 2) != 0, OpenBronze = (p.Chests & 4) != 0 };
         task.Waiting = true;
         task.Released = false;
         task.StartedAt = Environment.TickCount64;
-        task.ReleaseAfter = task.StartedAt + 1500;
         task.Completed = false;
         partyNote = "";
         if (!TryStartOutsideDutyFsd(() => new PartyScenario(plan, task.Group, partySeats, task.Self, p,
@@ -176,10 +226,9 @@ internal partial class FsdEngine
             || PartyScenario.Current == null)
         { dispatch = null; if (partyNote.Length == 0) partyNote = error; return; }
         task.RepeatState = false;
-        task.Attempts = task.Polls = 0;
-        task.NextPoll = Environment.TickCount64 + 26000;
-        task.NextSend = Environment.TickCount64 + 500 + 430 * task.Self;
-        if (task.Captain) PublishState(task, task.Paused);
+        task.ResetReadiness(Environment.TickCount64);
+        _ddHost?.Context?.RecordDiagnostic?.Invoke("party-round-wait", new { task.Group, task.Captain, task.Self,
+            paused = task.Barrier.Paused, participants = task.Order.Policy.Participants });
     }
 
     private void PublishState(PartyDispatch task, bool paused)
@@ -202,6 +251,7 @@ internal partial class FsdEngine
         var fields = data.Split(' ', 9);
         string action = fields.Length switch
         {
+            9 when fields[2] == "DIG" => "DIG",
             9 => "ORDER",
             >= 3 when fields[2] is "STOP" or "CHECK" or "GO" or "IN" or "BOSS" or "USE" or "FULL" or "RAISE" => fields[2],
             5 => "STATE",
@@ -243,7 +293,9 @@ internal partial class FsdEngine
         RecordPartyPacket(text, "received", sender);
         if (text == $"{PartyOrder.Prefix} {task.Order.Id} CHECK {task.Group}" && sender == task.Leader && task.Waiting)
         {
-            task.Attempts = task.Paused ? 2 : 5;
+            // CHECK is a fresh request, including after the initial retries
+            // were exhausted on the other side of an instance boundary.
+            task.Attempts = task.Paused ? 1 : 4;
             task.NextSend = Environment.TickCount64 + 300 + 460 * task.Self;
             return;
         }
@@ -257,7 +309,7 @@ internal partial class FsdEngine
         { task.Cancelled = true; return; }
         var fields = text.Split(' ');
         if (fields.Length >= 4 && fields[1] == task.Order.Id.ToString() &&
-            fields[2] is "IN" or "BOSS" or "FULL" or "USE" or "RAISE")
+            fields[2] is "IN" or "BOSS" or "FULL" or "USE" or "RAISE" or "DIG")
         {
             PartyScenario.Current?.ReceiveSignal(sender, fields);
             return;
@@ -265,7 +317,7 @@ internal partial class FsdEngine
         if (fields.Length != 5 || fields[1] != task.Order.Id.ToString() ||
             !int.TryParse(fields[2], out int seq) || !int.TryParse(fields[3], out int ready) ||
             fields[4] is not ("0" or "1")) return;
-        if (task.Barrier.Observe(sender, seq, ready, fields[4] == "1") &&
+        if (task.ObserveState(sender, seq, ready, fields[4] == "1") &&
             task.Captain && task.Released && ready == task.Group && fields[4] == "0" &&
             Environment.TickCount64 >= task.ReleaseAfter)
         {
@@ -280,17 +332,39 @@ internal partial class FsdEngine
         while (inbox.TryDequeue(out var item)) ReceiveParty(item.Name, item.World, item.Text);
         if (dispatch is not { } t) return;
         long now = Environment.TickCount64;
-        if (!t.Cancelled && !DutyState.IsClientTransitioning && !partySeats.SequenceEqual(PartyRoster.Read()))
+        bool checkRoster = !t.Cancelled && !DutyState.IsClientTransitioning && PartyScenario.Current?.Returning != true;
+        var roster = checkRoster ? PartyRoster.Read() : partySeats;
+        if (!partySeats.SequenceEqual(roster))
         {
-            if (invalidSince == 0) invalidSince = now;
-            if (now - invalidSince < 5000)
-            { partyNote = "隊伍或隊長不一致，暫停調度並等待確認。"; return; }
+            if (invalidSince == 0)
+            {
+                invalidSince = now;
+                if (t.Regrouping) t.ResetReadiness(now);
+            }
+            if ((t.Regrouping || t.Completed && t.Group + 9 < t.Order.Last) &&
+                !Service.PartyList.IsAlliance && PartyRoster.PartialDuringReturn(partySeats, roster))
+            {
+                partyNote = "隊員仍在退本或載入小隊，名單恢復後重新報到。可手動停止協作。";
+                return;
+            }
+            bool loading = (t.Completed || t.Waiting) && (roster.Length == 0 || !roster.Any(x => x.Leader));
+            if (now - invalidSince < (loading ? 90000 : 5000))
+            { partyNote = loading ? "等待過圖後的小隊名單，尚未放行。" : "隊伍或隊長不一致，暫停調度並等待確認。"; return; }
             partyNote = "小隊隊長或成員不一致，任務已停止。";
             t.Cancelled = true;
         }
         else
         {
-            if (invalidSince != 0) partyNote = "";
+            if (invalidSince != 0)
+            {
+                partyNote = "";
+                if (t.Regrouping && checkRoster)
+                {
+                    // Stagger from roster recovery, not from the earlier zone-out.
+                    t.NextSend = now + 500 + 430 * t.Self;
+                    t.NextPoll = now + 4000;
+                }
+            }
             invalidSince = 0;
         }
         if (t.Cancelled || PartyScenario.Current == null)
@@ -301,11 +375,15 @@ internal partial class FsdEngine
                     Service.Condition[ConditionFlag.BoundByDuty] || Service.Condition[ConditionFlag.BoundByDuty56] ||
                     Service.Condition[ConditionFlag.BoundByDuty95] || Service.Condition[ConditionFlag.WatchingCutscene] ||
                     Service.Condition[ConditionFlag.OccupiedInCutSceneEvent]) return;
+                var facts = CurrentDutyResumeScenario.ReadFacts(_dutyState, IsRunActive);
+                if (!facts.ObservationValid || facts.Transitioning || facts.InDuty ||
+                    !facts.PlayerAlive || facts.Character == 0 || facts.Job == 0)
+                { partyNote = "已返回入口，等待本機角色與副本資料恢復。"; return; }
                 t.Group += 10;
                 BeginRound(t);
                 return;
             }
-            if (!t.Completed && !t.Wiped && t.Captain) t.Send($"{PartyOrder.Prefix} {t.Order.Id} STOP");
+            if ((!t.Completed || t.Cancelled) && !t.Wiped && t.Captain) t.Send($"{PartyOrder.Prefix} {t.Order.Id} STOP");
             dispatch = null;
             if (PartyScenario.Current != null) _ddHost?.StopFsd("party-cancel");
             return;
@@ -328,16 +406,26 @@ internal partial class FsdEngine
             t.Offers++;
             t.NextOffer = now + 9000;
         }
+        // A first report proves the member returned, not that everyone
+        // heard their latest pause. Ask again once all can share party chat.
+        if (t.TryConfirmReturns(now))
+        {
+            if (t.Barrier.ConfirmingReturns)
+                _ddHost?.Context?.RecordDiagnostic?.Invoke("party-return-check", new { t.Group, paused = t.Barrier.Paused });
+            return;
+        }
         if (t.Captain && (t.Group != t.Order.First || t.Offers > 0) && now >= t.ReleaseAfter && t.Barrier.CanStart(t.Group))
         {
             t.ReleaseAfter = now + 2500;
             if (t.Send(t.Go)) { t.Waiting = false; t.Released = true; }
             else partyNote = "開始訊息發送失敗，等待重送。";
         }
-        if (t.Captain && t.Waiting && t.Barrier.Paused == 0 && now >= t.NextPoll && t.Polls < 3)
+        // A late return can miss every initial ready packet. Keep asking at
+        // low frequency, even when a remote resume may have been lost.
+        if (PartyReturnPolicy.NeedsPoll(t.Captain, t.Waiting, t.Paused, t.Barrier.CanStart(t.Group), now, t.NextPoll))
         {
             t.Polls++;
-            t.NextPoll = now + 20000;
+            t.NextPoll = now + (t.Polls < 3 && t.Barrier.Paused == 0 ? 20000 : 60000);
             t.Send($"{PartyOrder.Prefix} {t.Order.Id} CHECK {t.Group}");
         }
         if (!t.Captain && now >= t.NextSend && t.Attempts < 6 && (!t.Paused || t.Attempts < 3))

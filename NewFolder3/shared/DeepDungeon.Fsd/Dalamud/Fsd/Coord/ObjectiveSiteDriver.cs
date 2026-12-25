@@ -267,6 +267,11 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
             return;
         }
         var nowMs = Environment.TickCount64;
+        if (PartyScenario.Current is { DigEnabled: true } dig && dig.Floor == fk.Floor)
+        {
+            dig.BindDig(fk.Floor, RoomGraph.GetHomeRoomIndex(dd), _rooms, _roomPaths);
+            if (dig.TickDig(nowMs)) _routeDirty = true;
+        }
         bool silverSafe = FsdChestInteraction.SilverSafe;
         if (_silverSafe != silverSafe) { _silverSafe = silverSafe; _routeDirty = true; }
         foreach (var entry in fk.ChestLedger.Entries.Values)
@@ -464,7 +469,8 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
         var rate = _knowledge!.ObservedHoardRate();
         fk.ActiveHoardRate = rate;
         var observedSight = fk.ObservedSightPositions;
-        var spawnRoom = fk.SpawnRoom >= 0 ? fk.SpawnRoom : playerRoom;
+        var spawnRoom = PartyScenario.Current is { DigEnabled: true }
+            ? RoomGraph.GetHomeRoomIndex(dd) : fk.SpawnRoom >= 0 ? fk.SpawnRoom : playerRoom;
         // A pinned snapshot can outlive its supported floorset. Never feed a
         // catalog from another dungeon/territory/floor into the room planner.
         var catalog = DetailedMapUsagePolicy.Applies(_map?.Catalog, fk.DungeonId,
@@ -529,10 +535,37 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
 #if NEWFOLDER3_U_MODULE
         if (useEurekaHoardRules) fact = EurekaWorkPolicy.ProjectHoard(policy, fk, fact, eurekaPickupPhase);
 #endif
+        var partyDig = policy.SearchHoard && PartyScenario.Current is { DigEnabled: true } team &&
+            team.Floor == fk.Floor ? team : null;
+        var board = partyDig?.DigBoard;
+        if (board != null)
+        {
+            partyDig!.ObserveDigTarget(fk, playerRoom, exactRoom);
+            // Team reports can retire search work but never fabricate a native
+            // acquisition or a local chest interaction.
+            if (board.Collected || board.Target >= 0 && (board.Finder != partyDig.DigSeat || partyDig.DigElecting))
+                fact = HoardFact.Disabled;
+            else if (board.Target >= 0 && (fact is not (HoardFact.Located or HoardFact.Revealed) ||
+                fact == HoardFact.Revealed && !fk.ObservedBandedChest.HasValue))
+            {
+                // A peer can see a marker before its owner enters object range.
+                // Check that room locally, never navigate to coordinates from chat.
+                if (evidence.Available && playerRoom == board.Target && !exact.HasValue &&
+                    !fk.ObservedBandedChest.HasValue && fk.IsIntelCompleted(board.Target, RoomIntelPurpose.IntuitionPosition))
+                    partyDig.DigUnreachable(board.Target);
+                fact = HoardFact.ConfirmedPresent;
+            }
+        }
         bool searchUnknown = fact == HoardFact.Unknown && !fk.IntuitionUsePendingThisFloor;
         bool hasIntuition = fk.NativeIntuitionActive || fk.UsedIntuitionThisFloor;
         bool probeUnknownRooms = searchUnknown && hasIntuition;
         bool blindSearch = searchUnknown && !hasIntuition && policy.AllowBlindHoardSearch;
+        if (partyDig != null && board == null)
+        {
+            // An incomplete graph must not fall through to solo probing.
+            fact = HoardFact.Disabled;
+            blindSearch = probeUnknownRooms = false;
+        }
         if (blindSearch)
         {
             if (useModelSelection)
@@ -592,6 +625,9 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
             }
         }
 
+        if (board != null)
+            candidates.RemoveAll(p => board.Owner(p.Room) != partyDig!.DigSeat);
+
         // ---- room intel work (purpose-scoped, never every room) ----
         // Only HOARD candidates and the Intuition-position search are
         // excluded from the spawn room (spawn-no-hoard rule);
@@ -602,6 +638,8 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
             var name = purpose.ToString();
             foreach (var (room, pos) in _anchors)
             {
+                if (purpose == RoomIntelPurpose.IntuitionPosition && board != null &&
+                    (board.Target >= 0 ? board.Target != room : board.Owner(room) != partyDig!.DigSeat)) continue;
                 if (purpose == RoomIntelPurpose.Discovery && Runtime.PartyScenario.Current?.Owns(room) == false)
                     continue;
                 if ((excludeSpawn && room == spawnRoom) ||
@@ -643,7 +681,8 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
             produced.Add(new ObjectiveSite(-2, ObjectiveSiteKind.Hoard, exactRoom ?? -1, point,
                 1f, 3f, ObjectiveSiteStatus.Open,
                 Key: $"hoard:{point.X:0.###}:{point.Y:0.###}:{point.Z:0.###}"));
-        if (fact == HoardFact.Revealed && !policy.DiscoveryOnly)
+        if (fact == HoardFact.Revealed && !policy.DiscoveryOnly &&
+            (board == null || fk.ObservedBandedChest != null))
         {
             var seen = fk.ObservedBandedChest;
             produced.Add(new ObjectiveSite(-2, ObjectiveSiteKind.BandedHoard, seen is { RoomIndex: >= 0 } chest ? chest.RoomIndex : exactRoom ?? playerRoom,
@@ -1020,6 +1059,19 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
                 v.Kind == ObjectiveSiteKind.Candidate && v.Failure == FailureKind.Unreachable))
             hoardResolved = true;
 #endif
+        if (partyDig != null)
+        {
+            int pending = 0;
+            foreach (var item in selectedCandidates) pending |= 1 << item.RoomIndex;
+            foreach (var item in requiredSites)
+                if (item.Kind == ObjectiveSiteKind.RoomProbe &&
+                    item.Key.EndsWith(":IntuitionPosition", StringComparison.Ordinal))
+                    pending |= 1 << item.RoomIndex;
+            bool observable = evidence.Available && !fk.IntuitionUsePendingThisFloor &&
+                !blindCoverageGap && (blindSearch || probeUnknownRooms ||
+                    fact is HoardFact.ConfirmedPresent or HoardFact.ConfirmedAbsent);
+            hoardResolved = partyDig.ResolveDig(pending, observable);
+        }
         fk.SearchObligationsResolved = hoardResolved;
 
         // Useful work = required work + selected candidates + admitted
@@ -1361,6 +1413,10 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
                     if (actor.GameObjectId == site.ActorId) { observation = actor; break; }
             if (site.Kind is (ObjectiveSiteKind.ConfirmedChest or ObjectiveSiteKind.BandedHoard) && evidence?.Available == true)
                 observation = ObserveChestTarget(site, evidence);
+            if (failure is FailureKind.Unreachable or FailureKind.Blocked &&
+                (site.Kind is ObjectiveSiteKind.Candidate or ObjectiveSiteKind.Hoard or ObjectiveSiteKind.BandedHoard ||
+                 site.Kind == ObjectiveSiteKind.RoomProbe && token.Key.EndsWith(":IntuitionPosition", StringComparison.Ordinal)))
+                PartyScenario.Current?.DigUnreachable(site.RoomIndex);
             RejectWorkKey(token.Key, new(site.Kind, failure, observation, exhaustion));
         }
         _routeDirty = true;

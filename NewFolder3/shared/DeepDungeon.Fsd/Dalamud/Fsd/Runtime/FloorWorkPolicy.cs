@@ -32,8 +32,8 @@ internal static class FloorWorkPolicyBuilder
         // Hoard/null-normal-with-Banded: eligible hoard search. Deep
         // progression climbs; aetherpool harvests. Discovery SEARCHES for
         // the coffer — only its opening stays off.
-        var searchHoard = options.BandedEnabled && !harvest &&
-            (mode != FarmingMode.DeepProgression || plan?.FreeExploration == true);
+        var searchHoard = options.BandedEnabled && (plan?.PartyHoard == true ||
+            !harvest && (mode != FarmingMode.DeepProgression || plan?.FreeExploration == true));
         // Progression opens configured chests along the route. Missing
         // pomanders do not create room visits or mandatory chest detours.
         var openGold = !discoveryOnly && options.OpenGold;

@@ -376,7 +376,8 @@ internal sealed class CoordPipeline
                             ? facts.PassageRoomIndex : head.Value.RoomIndex,
                         () => _lastFacts.PassageRoomCenter,
                         () => _lastFacts.PassageDestination,
-                        () => _lastFacts.PassageActorPosition, head.Value.ActorId),
+                        () => _lastFacts.PassageActorPosition, head.Value.ActorId,
+                        Runtime.PartyScenario.Current is { } team ? team.WaitingAtPassage : null),
                 ObjectiveSiteKind.Quota
                     => new ChaseMobsOp(FloorObjectiveKind.FinishCombatBeforePassage),
                 _ => new SiteWorkOp(head.Value, token, () => sb.Floor.HoardProjection.Fact is HoardFact.Revealed or HoardFact.Acquired

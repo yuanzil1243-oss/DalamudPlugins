@@ -5,6 +5,7 @@ using System.Text.Json;
 using Dalamud.Plugin.Services;
 using DeepDungeon.Fsd.Core;
 using DD = DeepDungeon.Fsd.Runtime;
+using Coord = DeepDungeon.Fsd.Dalamud.Coord;
 using DeepDungeon.Fsd.Dalamud;
 using DeepDungeon.Fsd.Dalamud.GameState;
 using DeepDungeon.Fsd.Dalamud.Runtime;
@@ -20,6 +21,13 @@ internal static class Program
         passed += Run("food-four-dungeons-and-boss", TestMealFloors);
         passed += Run("food-receipts-retries-and-boss-timeout", TestMealReceipt);
         passed += Run("party-policy", TestParty);
+        passed += Run("party-hoard-four-dungeons", TestPartyHoard);
+        passed += Run("party-hoard-rooms", TestPartyHoardRooms);
+        passed += Run("party-hoard-signals", TestPartyHoardSignals);
+        passed += Run("party-hoard-four-client-replay", TestPartyHoardReplay);
+        passed += Run("party-staggered-passage", TestPartyStaggeredPassage);
+        passed += Run("party-clear-then-rejoin", TestPartyReturn);
+        passed += Run("party-split-chat-regroup", TestPartySplitChat);
         passed += Run("party-height-four-dungeons", TestPartyHeight);
         passed += Run("party-entry-late-confirmation", TestPartyEntryGuard);
         passed += Run("party-roles-and-rescue", TestRescueRoles);
@@ -256,6 +264,260 @@ internal static class Program
         watch.Sent(50000,1,0);
         Assert(watch.Observe(56001,1,0)==DungeonFoodPolicy.Receipt.TimedOut && watch.RetryAt>56001 &&
             !watch.WaitingForBoss(56001), "no receipt backs off without blocking boss");
+    }
+
+    private static void TestPartyStaggeredPassage()
+    {
+        var position = new System.Numerics.Vector3(10, 0, 10);
+        var facts = new Coord.FloorFacts(7, 0, default, position, default, false, false, true, null);
+        var now = DateTime.UtcNow;
+        var held = new Coord.OpAuthority(true, 1, 0);
+        Coord.ExitPassageOp Create(Action<int>? wait) =>
+            new(position, 7, 0, () => null, () => position, () => position, 42, wait);
+        var solo = Create(null);
+        solo.Tick(facts, null!, now, held);
+        for (int i = 1; i < 8; i++)
+            Assert(solo.Tick(facts, null!, now.AddSeconds(i), held) == Coord.OpStatus.Running, "solo contact budget");
+        Assert(solo.Tick(facts, null!, now.AddSeconds(8), held) == Coord.OpStatus.Failed &&
+            solo.Failure == Coord.FailureKind.PassageNoTransfer, "solo timeout unchanged");
+        int waiting = 0;
+        var four = Enumerable.Range(0, 4).Select(i => Create(f => waiting |= 1 << i)).ToArray();
+        int[] arrived = [0, 9, 36, 125];
+        for (int sec = 0; sec <= 126; sec++)
+            for (int i = 0; i < 4; i++)
+                if (sec >= arrived[i])
+                    Assert(four[i].Tick(facts, null!, now.AddSeconds(sec), held) == Coord.OpStatus.Running &&
+                        four[i].Failure == null, "live party passage stays committed");
+        Assert(waiting == 7 && four.All(op => op.ProtectsCommit), "early three waited for the fourth");
+        var displaced = facts with { PlayerPosition = position + new System.Numerics.Vector3(5, 0, 0) };
+        Assert(four[0].Tick(displaced, null!, now.AddSeconds(126), Coord.OpAuthority.None) == Coord.OpStatus.Running &&
+            !four[0].ProtectsCommit, "displaced member must approach again");
+        Assert(four[0].Tick(facts, null!, now.AddSeconds(126), held) == Coord.OpStatus.Running &&
+            four[0].ProtectsCommit, "recover contact at the same passage");
+        foreach (var op in four)
+            Assert(op.Tick(facts with { Floor = 8 }, null!, now.AddSeconds(127), held) == Coord.OpStatus.Succeeded,
+                "only actual floor change finishes");
+    }
+
+    private static void TestPartyHoard()
+    {
+        var key = PartyPolicy.Fingerprint([11,12,13,14]);
+        foreach (uint dungeon in new uint[] {1,2,3,4})
+        foreach (bool enabled in new[] {false,true})
+        foreach (bool divide in new[] {false,true})
+        {
+            var settings = new PartyPolicy(15, 0, 1, 2, 61, 7, divide);
+            var order = new PartyOrder(100000, dungeon, 1, 100, 0, settings, new(PartyHeightMode.Fixed, -45), enabled);
+            string wire = order.Encode(key);
+            Assert(wire.Length <= 180 && PartyOrder.Read(wire, key, 4, 100001, out var parsed) &&
+                parsed == order, "leader settings include independent floor and hoard controls");
+            Assert(!PartyOrder.Read(wire.Replace(PartyOrder.Prefix,"NF3P4"), key, 4, 100001, out _) &&
+                !PartyOrder.Read(wire.Replace("-45 1 NF3P1", "-45 3 NF3P1").Replace("-45 0 NF3P1", "-45 3 NF3P1"),
+                    key, 4, 100001, out _), "old and malformed orders refused");
+            if (dungeon == 3) continue; // U has a separate real-territory suite.
+            Assert(FarmingPlan.TryCreate(FarmingMode.DeepProgression, SaveUse.Create, 1, 1, false, false,
+                true, true, false, out var template, out _, dungeon), "base plan");
+            var options = new DD.RunOptions { BandedEnabled = enabled, HarvestChestsRequired = divide, OpenGold = true };
+            var plan = template! with { ExternalSave = true, PartyHoard = enabled };
+            var work = FloorWorkPolicyBuilder.Build(plan, options, 11);
+            Assert(work.SearchHoard == enabled && work.HarvestChests == divide &&
+                work.OpenGold && work.AllowBlindHoardSearch, "dig and regular chest assignment independent");
+            Assert(!FloorWorkPolicyBuilder.Build(template, options, 11).SearchHoard, "solo progression unchanged");
+        }
+    }
+
+    private static void TestPartyHoardRooms()
+    {
+        for (int num = 2; num <= 25; num++)
+        for (int mask = 1; mask < 16; mask++)
+        {
+            var rooms = Enumerable.Range(0,num).ToArray();
+            var a = new PartyHoardBoard(21, mask, 0, rooms, (x,y) => Math.Abs(x-y));
+            var b = new PartyHoardBoard(21, mask, 0, rooms.Reverse(), (x,y) => Math.Abs(x-y));
+            int assigned = 0;
+            Assert(a.Layout == b.Layout, "graph stable across clients");
+            for (int i = 0; i < 4; i++)
+            {
+                int mine = a.Assigned(i);
+                Assert(mine == b.Assigned(i) && (mine & assigned) == 0 && (mine & 1) == 0 &&
+                    (mine == 0 || (mask & 1 << i) != 0), "one live participant per non-spawn room");
+                assigned |= mine;
+                var region = rooms.Where(r => (mine & 1 << r) != 0).ToArray();
+                if (region.Length != 0) Assert(region[^1]-region[0]+1 == region.Length, "neighboring corridor rooms");
+                if ((mask & 1 << i) != 0)
+                    Assert(a.Observe(i,21,a.Layout,1,new(mine, DigStage.Ready)), "local completion");
+            }
+            Assert(assigned == (1 << num)-2 && a.Resolved && !b.Resolved, "full coverage and no optimistic completion");
+        }
+        var board = new PartyHoardBoard(1, 15, 0, Enumerable.Range(0,17), (x,y) => Math.Abs(x-y));
+        var previous = Enumerable.Range(0,17).Select(board.Owner).ToArray();
+        int original = board.Owner(1);
+        board.Observe(original,1,board.Layout,1,new(2, DigStage.Searching));
+        board.UpdateLive(15 & ~(1 << original));
+        for (int r = 1; r < 17; r++)
+            Assert(r == 1 || previous[r] != original ? board.Owner(r) == previous[r] : board.Owner(r) != original,
+                "only unfinished orphaned rooms reassigned");
+        var after = Enumerable.Range(0,17).Select(board.Owner).ToArray();
+        board.UpdateLive(15);
+        Assert(after.SequenceEqual(Enumerable.Range(0,17).Select(board.Owner)), "revive does not reshuffle remaining rooms");
+    }
+
+    private static void TestPartyHoardReplay()
+    {
+        var rooms = new[] { 0,1,2,5,6,7,8,9,10,11,12,13,14,17,22 };
+        for (int floor = 1; floor <= 199; floor++)
+        {
+            if (floor % 10 == 0) continue;
+            var team = Enumerable.Range(0,4).Select(i => new PartyHoardBoard(floor,15,0,
+                rooms.OrderBy(r => (r+i)%25), (x,y) => Math.Abs(x/5-y/5)+Math.Abs(x%5-y%5))).ToArray();
+            for (int s = 0; s < 4; s++)
+            {
+                var report = new DigReport(team[s].Assigned(s), DigStage.Ready);
+                for (int r = 0; r < 4; r++)
+                {
+                    if (s == (r+1)%4) continue;
+                    Assert(team[r].Observe(s,floor,team[s].Layout,1,report), "same assignment on shuffled graphs");
+                }
+            }
+            for (int r = 0; r < 4; r++)
+            {
+                int s = (r+1)%4;
+                Assert(!team[r].Resolved && team[r].Missing == 1 << s, "identify dropped remote status");
+                Assert(team[r].Observe(s,floor,team[s].Layout,2,new(team[s].Assigned(s),DigStage.Ready)) &&
+                    team[r].Resolved, "late room bitmap completes only the scoped floor");
+            }
+            int owner = team[0].Owner(7);
+            int observer = (owner+1)%4;
+            foreach (var b in team)
+            {
+                b.Observe(observer, floor, b.Layout, 3, new(0,DigStage.Marker,7));
+                Assert(!b.Resolved && b.Finder == owner, "new marker overrides search exhaustion");
+                b.Observe(observer, floor, b.Layout, 4, new(0,DigStage.FoundHere,7));
+                b.Observe(owner, floor, b.Layout, 4, new(0,DigStage.Visible,7));
+                Assert(b.Finder == observer && !b.Resolved, "one discoverer wins over distant observation");
+                b.Observe(observer, floor, b.Layout, 5, new(0,DigStage.Collected));
+                Assert(b.Collected && b.Resolved && b.Finder == -1, "collected suppresses stale work");
+            }
+        }
+    }
+
+    private static void TestPartyHoardSignals()
+    {
+        PartyHoardBoard Create() => new(7,15,0,Enumerable.Range(0,13),(x,y)=>Math.Abs(x-y));
+        var a = Create();
+        var b = Create();
+        int seat = a.Owner(3);
+        int other = (seat + 1) % 4;
+        var packet = new DigMessage(7,1,a.Layout,new(0,DigStage.Marker,3),0);
+        var wire = packet.Encode(123).Split(' ');
+        Assert(DigMessage.Read(wire,123,15,out var msg) && msg == packet &&
+            !DigMessage.Read(wire,124,15,out _) && !DigMessage.Read([..wire,"/p"],123,15,out _), "DIG scope and shape");
+        Assert(!a.Observe(seat,8,a.Layout,1,msg.Report) && !a.Observe(seat,7,a.Layout+1,1,msg.Report) &&
+            !a.Observe(seat,7,a.Layout,1,new(0, DigStage.Marker,25)) &&
+            !a.Observe(seat,7,a.Layout,1,new(1,DigStage.Ready)), "other floor, wrong layout and invalid rooms");
+        Assert(a.Observe(seat,7,a.Layout,1,msg.Report) && a.Target == 3 && !a.Resolved &&
+            !a.Observe(seat,7,a.Layout,1,new(0,DigStage.Collected)), "marker is not collection");
+        Assert(a.Observe(other,7,a.Layout,1,new(0,DigStage.FoundHere,3)) && a.Finder == other && !a.Resolved,
+            "discoverer opens and everyone else waits");
+        a.UpdateLive(15 & ~(1 << other));
+        Assert(a.Finder == seat && !a.Resolved, "live backup takes over");
+        Assert(a.Observe(seat,7,a.Layout,2,new(0,DigStage.Collected)) && a.Resolved, "native acquisition broadcast");
+        Assert(b.Observe(seat,7,b.Layout,3,new(0,DigStage.Ready,-1,1 << 3)) && b.Owner(3) != seat && !b.Resolved,
+            "new snapshot recovers dropped blocked-room handoff");
+        for (int i=0; i<4; i++) if (i != other)
+            b.Observe(i,7,b.Layout,4,new(b.Assigned(i), DigStage.Ready));
+        Assert((b.Missing & 1 << other) != 0 && !b.Resolved, "dropped completion cannot release passage");
+        Assert(b.Observe(other,7,b.Layout,5,new(b.Assigned(other), DigStage.Ready)) && b.Resolved, "late status releases passage");
+    }
+
+    private static void TestPartySplitChat()
+    {
+        PartySeat[] roster = [new(1, "A", 1, true), new(2, "B", 1, false),
+            new(3, "C", 1, false), new(4, "D", 1, false)];
+        Assert(PartyRoster.PartialDuringReturn(roster, []) &&
+            PartyRoster.PartialDuringReturn(roster, [roster[1] with { Leader = true }, roster[2]]) &&
+            !PartyRoster.PartialDuringReturn(roster, [roster[0], roster[2] with { Id = 5 }]) &&
+            !PartyRoster.PartialDuringReturn(roster, [roster[0] with { Leader = false },
+                roster[1] with { Leader = true }, roster[2], roster[3]]), "partial roster versus changed team");
+
+        for (int count = 2; count <= 4; count++)
+        for (int leader = 0; leader < count; leader++)
+        for (int early = 1; early < (1 << count) - 1; early++)
+        {
+            var mask = (1 << count) - 1;
+            var policy = new PartyPolicy(mask, leader, 0, 0, 0, 3, true);
+            var order = new PartyOrder(100000, 1, 1, 30, 0, policy);
+            bool sendOk = false;
+            var crew = Enumerable.Range(0, count).Select(i => new PartyDispatch(order, i, leader)
+            {
+                Send = s => sendOk && s == $"{PartyOrder.Prefix} 100000 CHECK 11"
+            }).ToArray();
+            var captain = crew[leader];
+            var owner = crew[(leader + 1) % count];
+            foreach (var p in crew)
+            {
+                p.ResetReadiness(0);
+                p.Waiting = false;
+            }
+            owner.StatePacket(true); // Drop the in-instance pause unconditionally.
+            bool Report(PartyDispatch p)
+            {
+                var msg = p.StatePacket(p.Paused).Split(' ');
+                return captain.ObserveState(p.Self, int.Parse(msg[2]), int.Parse(msg[3]), msg[4] == "1");
+            }
+            void Return(PartyDispatch p, long now)
+            {
+                p.Waiting = true;
+                p.Group = 11;
+                p.ResetReadiness(now);
+            }
+            foreach (var p in crew.Where(p => (early & 1 << p.Self) != 0)) Return(p, 1000);
+            foreach (var p in crew.Where(p => !p.Captain && p.Waiting))
+            {
+                if (captain.Waiting) Report(p);
+                else p.StatePacket(p.Paused); // Cross-instance messages are lost in both directions.
+            }
+            Assert(!captain.Barrier.CanStart(11) && !captain.TryConfirmReturns(95000), "cannot release a split team");
+            foreach (var p in crew.Where(p => !p.Waiting)) Return(p, 130000);
+            foreach (var p in crew.Where(p => !p.Captain)) Assert(Report(p), "returned seat");
+            Assert(captain.Barrier.AllReported(11) && !captain.Barrier.CanStart(11) &&
+                captain.TryConfirmReturns(133000) && captain.Barrier.CollectingReturns, "failed CHECK cannot confirm");
+            sendOk = true;
+            Assert(captain.TryConfirmReturns(136000) && captain.Barrier.ConfirmingReturns &&
+                !captain.Barrier.AllReported(11), "require fresh replies");
+            Assert(!captain.ObserveState(owner.Self, owner.Serial, 11, false) &&
+                !captain.ObserveState(owner.Self, owner.Serial + 1, 1, false) &&
+                !captain.ObserveState(owner.Self, owner.Serial + 1, 0, false), "old and in-duty packets cannot confirm");
+            foreach (var p in crew.Where(p => !p.Captain && p != owner)) Report(p);
+            Assert(!captain.Barrier.CanStart(11), "missing second response holds everyone");
+            Assert(Report(owner) && !captain.Barrier.CanStart(11), "recover pause lost across instance boundary");
+            owner.StatePacket(false); // Also lose the first resume.
+            Assert(Report(owner) && captain.Barrier.CanStart(11), "fresh owner response restores coordination");
+            captain.ResetReadiness(170000);
+            Assert(!captain.Barrier.CanStart(11) && !captain.Barrier.AllReported(11), "roster loss invalidates readiness");
+        }
+    }
+
+    private static void TestPartyReturn()
+    {
+        Assert(!PartyReturnPolicy.CanExit(false, false, false, true, false, 60000) &&
+            !PartyReturnPolicy.CanExit(true, true, false, true, false, 60000) &&
+            !PartyReturnPolicy.CanExit(true, false, true, true, false, 60000), "require clear and verified rewards");
+        Assert(PartyReturnPolicy.CanExit(true, false, false, true, false, 0) &&
+            !PartyReturnPolicy.CanExit(true, false, false, true, true, 19999) &&
+            !PartyReturnPolicy.CanExit(true, false, false, false, false, 19999) &&
+            PartyReturnPolicy.CanExit(true, false, false, false, false, 20000), "local return and rescue grace");
+        var team = new PartyBarrier(15);
+        for (int i = 0; i < 4; i++) team.Observe(i, 1, 1, false);
+        team.Observe(0, 2, 11, false);
+        Assert(!team.CanStart(11) && PartyReturnPolicy.NeedsPoll(true, true, false, false, 180000, 120000),
+            "captain back last can ask after all initial ready packets were lost");
+        for (int i = 1; i < 4; i++) team.Observe(i, 3, 11, i == 2);
+        Assert(!team.CanStart(11) && PartyReturnPolicy.NeedsPoll(true, true, false, false, 240000, 240000) &&
+            !PartyReturnPolicy.NeedsPoll(true, true, true, false, 240000, 240000), "recover missed remote resume only");
+        Assert(!team.Observe(2, 2, 11, false) && !team.CanStart(11) && team.Observe(2, 4, 11, false) &&
+            team.CanStart(11) && !PartyReturnPolicy.NeedsPoll(true, true, false, true, 300000, 300000),
+            "fresh resume from owner releases next group");
     }
 
     private static void TestPartyEntryGuard()

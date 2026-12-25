@@ -254,7 +254,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
                         _context.Navigator.CancelAll();
                         _context.CombatAssist.Suspend();
                         party.UpdateHeldMechanics();
-                        return;
+                        if (!_context.TerminalStayRequested || !party.Returning) return;
                     }
                 }
 
@@ -410,8 +410,9 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 		_inDutyControllersActive = true;
 		bool wasLeaving = _exit.IsLeaveActive;
 
-		if (assistActive && (_attachedScenario is not PartyScenario ||
-            _context.DutyCompletionObserved && !_context.DutyFailureObserved && !_context.TerminalRewardsRequired))
+		// PartyScenario owns one validated exit controller through the result
+		// window, rest area and entrance. Do not submit a second exit here.
+		if (assistActive && _attachedScenario is not PartyScenario)
 		{
 			try
 			{

@@ -162,10 +162,13 @@ foreach (int mode in new[] { 0, 1, 2 })
 }
 Check(!ExtensionDungeonCatalog.SupportsPlan(partyTemplate! with { StartFloor = 11 }),
     "U floor 11 remains invalid as a fresh solo progression origin");
-Check(PartyCooperation.TryFollowerSlot(slots, true, 11, 0, 100, out _) &&
-    !PartyCooperation.TryFollowerSlot(slots, true, 1, 0, 100, out _) &&
-    !PartyCooperation.TryFollowerSlot([slots[1]], true, 1, null, 100, out _),
+Check(PartyCooperation.TryPartySlot(slots, true, 11, 0, 100, out _, out _) &&
+    !PartyCooperation.TryPartySlot(slots, true, 1, 0, 100, out _, out _) &&
+    !PartyCooperation.TryPartySlot([slots[1], slots[1] with { Index = 0 }], true, 1, null, 100, out _, out _),
     "U party still verifies the actual save group and refuses empty saves");
+Check(PartyCooperation.TryPartySlot([new(0, false, 31, "31"), slots[0] with { Index = 1 }],
+    true, 11, null, 100, out var teamSlot, out _) && teamSlot.Index == 1,
+    "U in-duty restart can continue at 11 without removing a solo save");
 Check(ContinuationSavePolicy.TryResolve(slots, 1, 100, out var source, out _) && source.Index == 0 && source.StartFloor == 11,
     "post-clear original save identification");
 Check(!ContinuationSavePolicy.TryResolve([slots[0], slots[0] with { Index = 1 }], 1, 100, out _, out _),

@@ -76,6 +76,8 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ObjectiveSiteDriver.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/OpenChestOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/NavigationSurface.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/NavigationSurface.Diagnostics.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Utilities/DirectMovementController.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteWorkOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/FloorWorkPolicy.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/FloorExplorationController.cs',

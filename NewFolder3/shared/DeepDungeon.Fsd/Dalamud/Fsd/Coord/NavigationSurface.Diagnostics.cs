@@ -55,7 +55,7 @@ internal sealed partial class NavigationSurface
         _nativeWriteAtUtc = DateTime.UtcNow;
         _nativeWritePlanId = _issuedPlanId;
         _nativeAppliedInput = _direct.LastAppliedInput;
-        _nativeUpstreamInput = _direct.LastUserInput;
+        _nativeUpstreamInput = _direct.RawWalkInput;
         _nativeWriteDestination = _direct.DesiredPosition;
     }
 

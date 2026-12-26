@@ -71,6 +71,10 @@ public sealed unsafe class DirectMovementController : IDisposable
     public bool ClampFinalStep { get; set; }
     public float InputScale { get; set; } = 1;
     public bool CancelOnManualInput { get; set; }
+    // Only the active navigation owner may classify a sample from its own last write.
+    internal Func<double, Vector2, bool>? IsReverseFeedback { get; set; }
+    internal double LastWalkWrite { get; private set; }
+    internal Vector2 RawWalkInput { get; private set; }
     public bool WasCancelledByUser { get; private set; }
     public Vector2 LastUserInput { get; private set; }
     public Vector2 LastAppliedInput { get; private set; }
@@ -220,6 +224,7 @@ public sealed unsafe class DirectMovementController : IDisposable
     {
         if (owner != this) return;
         owner = null;
+        LastWalkWrite = 0;
         hold = false;
         directionalInput = null;
         steeringWorldInput = null;
@@ -397,8 +402,12 @@ public sealed unsafe class DirectMovementController : IDisposable
             {observer.LastUserInput=new(*left,*forward);observer.LastInputTimestamp=now;}
             var c = Current;
             if (c == null) return;
-            c.LastUserInput = new(*left, *forward);
-            if (c.CancelOnManualInput && (*left != 0 || *forward != 0 || c.facingInput != null && *turn != 0) && (c.directionalInput == null || c.ObserveUserInput))
+            c.RawWalkInput = new(*left, *forward);
+            bool feedback = c.RawWalkInput != Vector2.Zero && ControlsAvailable && !c.hold &&
+                c.directionalInput == null && c.LastWalkWrite > 0 &&
+                c.IsReverseFeedback?.Invoke(now, c.RawWalkInput) == true;
+            c.LastUserInput = feedback ? Vector2.Zero : c.RawWalkInput;
+            if (c.CancelOnManualInput && (c.LastUserInput != Vector2.Zero || c.facingInput != null && *turn != 0) && (c.directionalInput == null || c.ObserveUserInput))
             {
                 c.WasCancelledByUser = true;
                 c.Release();
@@ -467,7 +476,11 @@ public sealed unsafe class DirectMovementController : IDisposable
             }
             else if (c.IsAutoMove) { *left = *forward = 0; }
             c.LastAppliedInput=new(*left,*forward);
-            if(hasDirection||c.IsAutoMove)c.AfterWalkInput?.Invoke();
+            if (hasDirection || c.IsAutoMove)
+            {
+                c.LastWalkWrite = now;
+                c.AfterWalkInput?.Invoke();
+            }
         }
         private void OnFly(void* self, FlyInput* result)
         {

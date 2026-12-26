@@ -213,14 +213,53 @@ internal static class Program
     {
         var full = new SaveSlotSnapshot(1, false, 21, "21");
         var empty = new SaveSlotSnapshot(0, true, 0, "");
-        Assert(PartyCooperation.TryFollowerSlot([full,empty], false, 1, null, 100, out var choice) &&
+        Assert(PartyCooperation.TryPartySlot([full,empty], false, 1, null, 100, out var choice, out _) &&
             choice == empty, "use local empty slot");
-        Assert(PartyCooperation.TryFollowerSlot([full,empty], true, 21, null, 100, out choice) &&
+        Assert(PartyCooperation.TryPartySlot([full,empty], true, 21, null, 100, out choice, out _) &&
             choice == full, "local existing slot");
-        Assert(!PartyCooperation.TryFollowerSlot([full,empty], true, 11, 1, 100, out _) &&
-            !PartyCooperation.TryFollowerSlot([full,full with { Index = 0 }], true, 21, null, 100, out _) &&
-            !PartyCooperation.TryFollowerSlot([full with { FailedRun = true }], true, 21, 1, 100, out _) &&
-            !PartyCooperation.TryFollowerSlot([full,empty], true, 21, 0, 100, out _), "no substitution");
+        var other = full with { Index = 0, StartFloor = 11, Progress = "11" };
+        var same = full with { Index = 0 };
+        Assert(!PartyCooperation.TryPartySlot([full,empty], true, 11, 1, 100, out _, out _) &&
+            !PartyCooperation.TryPartySlot([full,same], true, 21, null, 100, out _, out _) &&
+            !PartyCooperation.TryPartySlot([full with { FailedRun = true },empty], true, 21, 1, 100, out _, out _) &&
+            !PartyCooperation.TryPartySlot([full,empty], true, 21, 0, 100, out _, out _), "no substitution");
+        Assert(!PartyCooperation.TryPartySlot([full,other], false, 1, null, 100, out _, out _) &&
+            !PartyCooperation.TryPartySlot([full,other], true, 1, null, 100, out _, out _) &&
+            !PartyCooperation.TryPartySlot([full,full], true, 21, null, 100, out _, out _) &&
+            !PartyCooperation.TryPartySlot([full], true, 21, null, 100, out _, out _), "no free slot, no match or malformed list");
+        foreach (var blocked in new[] { same with { Enterable = false }, same with { FailedRun = true }, same with { CompletedRun = true } })
+            Assert(PartyCooperation.TryPartySlot([blocked,full], true, 21, null, 100, out choice, out _) && choice == full &&
+                !PartyCooperation.TryPartySlot([blocked,full], true, 21, 0, 100, out _, out _), "only unbound may skip unusable slot");
+        Assert(!PreparedSavePolicy.TryResolve([full,other], null, false, 11, out _, out _), "solo policy unchanged");
+        foreach (uint dungeon in new uint[] { 1, 2, 3, 4 })
+        {
+            int max = dungeon == 1 ? 200 : 100;
+            var order = new PartyOrder(123, dungeon, 1, 30, 2, new PartyPolicy(3, 0, 0, 0, 1, 7, true));
+            var captain = new PartyDispatch(order, 0, 0) { Send = _ => true };
+            Assert(captain.Attach && captain.EntrySource(max) == null, "in-duty attach skips entry");
+            captain.Group += 10;
+            var team = other with { Index = 1 };
+            var binding = captain.EntrySource(max)!;
+            Assert(binding.Observe([same,team], out choice, out _) && choice == team, "attach then 11 selects second slot");
+            Assert(!binding.Observe([other,full], out _, out _), "never switch on re-read");
+            var restart = new PartyDispatch(order with { Mode = 1, First = 11 }, 0, 0) { Send = _ => true };
+            Assert(restart.EntrySource(max)!.Observe([same,team], out choice, out _) && choice == team &&
+                PartyCooperation.TryPartySlot([full,other], true, 11, null, max, out choice, out _) && choice == other,
+                "restart from 11 with different local slots");
+            Assert(!restart.EntrySource(max)!.Observe([other,team], out _, out var why) && why.Contains("指定"),
+                "ambiguous progress requests a local choice");
+            var manual = new PartyDispatch(restart.Order, 0, 0, 1) { Send = _ => true };
+            Assert(manual.EntrySource(max)!.Observe([other,team], out choice, out _) && choice == team &&
+                !manual.EntrySource(max)!.Observe([other,full], out _, out _), "manual slot must match");
+            manual.Group += 10;
+            Assert(manual.EntrySource(max)!.Observe([same,full], out choice, out _) && choice == full,
+                "21 follows bound slot even on tie");
+            Assert(new PartyDispatch(order with { Mode = 0 }, 0, 0, 1) { Send = _ => true }.Slot == null,
+                "new runs ignore local continuation preference");
+            var last = full with { StartFloor = max - 9, Progress = (max - 9).ToString() };
+            Assert(PartyCooperation.TryPartySlot([other,last], true, max - 9, null, max, out choice, out _) && choice == last &&
+                !PartyCooperation.TryPartySlot([other,last], true, max + 1, null, max, out _, out _), "terminal group limit");
+        }
     }
 
     private static void TestMealSelection()
@@ -316,6 +355,13 @@ internal static class Program
             var settings = new PartyPolicy(15, 0, 1, 2, 61, 7, divide);
             var order = new PartyOrder(100000, dungeon, 1, 100, 0, settings, new(PartyHeightMode.Fixed, -45), enabled);
             string wire = order.Encode(key);
+            Assert(PartyOrder.Read(wire, key, 4, 190000, out _, out var age) && age == null &&
+                PartyOrder.Read(wire, key, 4, 85000, out _, out age) && age == null &&
+                !PartyOrder.Read(wire, key, 4, 260168, out var stale, out age) && stale == default && age == 160168 &&
+                !PartyOrder.Read(wire, key, 4, 84999, out _, out age) && age == -15001 &&
+                !PartyOrder.Read(wire, key, 4, 190001, out _, out age) && age == 90001 &&
+                !PartyOrder.Read(wire + " bad", key, 4, 260168, out _, out age) && age == null,
+                "only otherwise valid party orders report time discrepancy");
             Assert(wire.Length <= 180 && PartyOrder.Read(wire, key, 4, 100001, out var parsed) &&
                 parsed == order, "leader settings include independent floor and hoard controls");
             Assert(!PartyOrder.Read(wire.Replace(PartyOrder.Prefix,"NF3P4"), key, 4, 100001, out _) &&

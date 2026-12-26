@@ -37,12 +37,16 @@ public readonly record struct PartyOrder(long Id, uint Dungeon, int First, int L
     public string Encode(string key) => FormattableString.Invariant(
         $"{Prefix} {Id} {Dungeon} {First} {Last} {Mode} {(int)Height.Mode} {Height.Tenths} {(Dig ? 1 : 0)} {Policy.Encode(key)}");
 
-    public static bool Read(string text, string key, int count, long now, out PartyOrder order)
+    public static bool Read(string text, string key, int count, long now, out PartyOrder order) =>
+        Read(text, key, count, now, out order, out _);
+
+    public static bool Read(string text, string key, int count, long now, out PartyOrder order, out long? clockDelta)
     {
+        clockDelta = null;
         order = default;
         if (text.Length > 180) return false;
         var words = text.Split(' ', 10);
-        if (words.Length != 10 || words[0] != Prefix || !long.TryParse(words[1], out long id) || id < now - 90000 || id > now + 15000 ||
+        if (words.Length != 10 || words[0] != Prefix || !long.TryParse(words[1], out long id) || id <= 0 ||
             !uint.TryParse(words[2], out uint dungeon) || dungeon is < 1 or > 4 ||
             !int.TryParse(words[3], out int first) || first < 1 || first % 10 != 1 ||
             !int.TryParse(words[4], out int last) || last < first || last % 10 != 0 || last > (dungeon == 1 ? 200 : 100) ||
@@ -51,8 +55,15 @@ public readonly record struct PartyOrder(long Id, uint Dungeon, int First, int L
             words[8] is not ("0" or "1") || !PartyPolicy.TryRead(words[9], key, count, out var policy)) return false;
         var height = new PartyHeight((PartyHeightMode)heightMode, tenths);
         if (!height.Valid) return false;
-        order = new(id, dungeon, first, last, mode, policy, height, words[8] == "1");
-        return text == order.Encode(key);
+        var candidate = new PartyOrder(id, dungeon, first, last, mode, policy, height, words[8] == "1");
+        if (text != candidate.Encode(key)) return false;
+        if (id < now - 90000 || id > now + 15000)
+        {
+            clockDelta = now - id;
+            return false;
+        }
+        order = candidate;
+        return true;
     }
 }
 

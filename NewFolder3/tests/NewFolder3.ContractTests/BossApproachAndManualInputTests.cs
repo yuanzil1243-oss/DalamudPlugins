@@ -1,3 +1,4 @@
+using System.Numerics;
 using DeepDungeon.Fsd.Core;
 
 namespace NewFolder3;
@@ -86,6 +87,32 @@ internal static class BossApproachAndManualInputTests
             Require(p.Observe(start.AddMilliseconds(6300), false));
             Require(!p.Observe(start.AddMilliseconds(6450), false));
             Require(p.Observe(start.AddSeconds(8), true));
+        });
+        Check("party-navigation-reverse-pulse-replay", () =>
+        {
+            var policy = new ManualNavigationYield();
+            var issued = new Vector2(-.91424274f, -.40516692f);
+            var reverse = new Vector2(.9355857f, .35309982f);
+            for (int i = 0; i < 60; i++)
+            {
+                double t = 10 + i * .55;
+                Require(policy.RepeatedReverse(t, t - .0296, issued, reverse, false) == (i > 0));
+            }
+            Require(!policy.RepeatedReverse(43, 42.98, issued, reverse, true));
+            Require(!policy.RepeatedReverse(43.6, 43.58, issued, reverse, false));
+            Require(!policy.RepeatedReverse(43.7, 43.69, issued, issued, false));
+        });
+        Check("party-navigation-stale-or-unrelated-input-yields", () =>
+        {
+            var p = new ManualNavigationYield();
+            var dir = Vector2.UnitY;
+            Require(!p.RepeatedReverse(1, .97, dir, -dir, false));
+            Require(!p.RepeatedReverse(1.6, 1.4, dir, -dir, false));
+            Require(!p.RepeatedReverse(2, 1.98, dir, -dir, false));
+            Require(!p.RepeatedReverse(4, 3.98, dir, -dir, false));
+            Require(!p.RepeatedReverse(4.2, 4.18, dir, Vector2.UnitX, false));
+            Require(!p.RepeatedReverse(4.4, 4.38, dir, -dir * .6f, false));
+            Require(!p.RepeatedReverse(4.5, 4.48, dir, new Vector2(float.NaN,1), false));
         });
         return passed;
     }

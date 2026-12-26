@@ -4,21 +4,44 @@ namespace DeepDungeon.Fsd.Core;
 
 public static class PartyCooperation
 {
-    public static bool TryFollowerSlot(IReadOnlyList<SaveSlotSnapshot> slots, bool prepared, int group,
-        int? bound, int maxFloor, out SaveSlotSnapshot source)
+    // Slot numbers are local. A fresh order or in-duty attach may have no prior binding.
+    public static bool TryPartySlot(IReadOnlyList<SaveSlotSnapshot> slots, bool prepared, int group,
+        int? bound, int maxFloor, out SaveSlotSnapshot source, out string error)
     {
         source = default;
-        if (group <= 0 || group % 10 != 1 || group > maxFloor - 9) return false;
-        if (prepared)
-            return PreparedSavePolicy.TryResolve(slots, null, false, group, out source, out _, bound, maxFloor)
-                && !source.FailedRun && !source.CompletedRun;
+        error = "無法核對本機存檔列表或組隊起始層。";
+        if (group <= 0 || group % 10 != 1 || group > maxFloor - 9 ||
+            slots.Count != 2 || slots[0].Index is < 0 or > 1 || slots[1].Index is < 0 or > 1 ||
+            slots[0].Index == slots[1].Index || bound is < 0 or > 1) return false;
+
+        int? match = null;
         foreach (var slot in slots)
         {
-            if (!slot.Empty || !slot.Enterable || slot.Index < 0 || bound.HasValue && bound.Value != slot.Index) continue;
-            source = slot;
-            return true;
+            if (bound.HasValue && slot.Index != bound.Value || !slot.Enterable || slot.FailedRun || slot.CompletedRun)
+                continue;
+            if (!prepared)
+            {
+                if (!slot.Empty) continue;
+                source = slot;
+                error = string.Empty;
+                return true;
+            }
+            if (slot.Empty || slot.StartFloor != group) continue;
+            if (match.HasValue)
+            {
+                error = $"兩個存檔均可從第 {group} 層入場。請在組隊頁指定本機續打槽位，再由隊長重新開始。";
+                return false;
+            }
+            match = slot.Index;
         }
-        return false;
+        if (!match.HasValue)
+        {
+            error = !prepared ? "本機沒有可用的空槽位，無法新建組隊存檔。"
+                : bound.HasValue ? $"本機存檔 {bound.Value + 1} 無法從第 {group} 層入場，未改選其他槽位。"
+                : $"本機沒有可從第 {group} 層入場的存檔，請核對起始層和入場條件。";
+            return false;
+        }
+        return PreparedSavePolicy.TryResolve(slots, null, false, group, out source, out error, match, maxFloor);
     }
 
     // A client that cannot see or reach the casualty yields its turn without

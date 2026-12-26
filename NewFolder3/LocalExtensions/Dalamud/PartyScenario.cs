@@ -62,6 +62,8 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         (DigBoard?.Owner(room) is >= 0 and var owner ? owner : policy.Owner(Floor, room, liveMask)) == self;
     internal int SearchPenalty(int room) => Owns(room) ? 0 : 2;
     private bool moduleHeld;
+    internal bool NormalPartyNavigation => ControllerReady && !Rescuing && Floor > 0 &&
+        context?.Duty.IsBossFloor == false && !Returning;
     internal bool Held => moduleHeld || context?.EntryReadyForDuty != true;
     internal void UpdateHeldMechanics()
     {
@@ -143,9 +145,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             task.Waiting = false;
             if (entry == null)
             {
-                PreparedSaveBinding? source = task.Prepared ?
-                    new(expectedFloor: group, requiredSlot: task.Slot, maxFloor: plan.MaxFloor) : null;
-                entry = new(dungeon, group, prepared: source);
+                entry = new(dungeon, group, prepared: task.EntrySource(plan.MaxFloor));
                 entry.Prepare(ctx);
             }
             var result = entry.Update();
@@ -153,15 +153,12 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             if (result.Outcome == EntryOutcome.Pending) return false;
             if (result.Outcome == EntryOutcome.SourceConflict && task.Prepared)
             {
-                string hint = group == task.Order.First
-                    ? "續打請核對存檔起始層。若要新建，請取消勾選「使用既有存檔」。"
-                    : "請核對本輪的原存檔，未改選其他槽位。";
-                Hold(result.Reason + " " + hint, true);
+                Hold(result.Reason, true);
                 Service.Chat.Print($"[NF3] 組隊入場停止。{State}");
                 return false;
             }
             if (result.Outcome != EntryOutcome.Entered) { Hold(result.Reason, true); return false; }
-            task.Slot = result.Slot;
+            if (result.Slot >= 0) task.Slot = result.Slot;
             entry.Dispose();
             entry = null;
             return true;
@@ -193,8 +190,13 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         // Followers never initiate NPC interaction, alter another save or choose a random party.
         if (ui.Kind == EntryUiKind.ReadSaves && ui.Slots != null)
         {
-            if (!PartyCooperation.TryFollowerSlot(ui.Slots, task.Prepared, group, task.Slot, plan.MaxFloor, out var slot))
-            { task.EndFailure = "SAVE"; Hold("本機無法確認對應的組隊存檔，保留所有存檔。", true); return false; }
+            if (!PartyCooperation.TryPartySlot(ui.Slots, task.Prepared, group, task.Slot, plan.MaxFloor, out var slot, out var error))
+            {
+                task.EndFailure = "SAVE";
+                Hold(error, true);
+                Service.Chat.Print($"[NF3] 組隊入場停止。{State}");
+                return false;
+            }
             if (DeepDungeonUi.ClickSaveSlotForEntry(slot.Index))
             {
                 task.Slot = slot.Index;

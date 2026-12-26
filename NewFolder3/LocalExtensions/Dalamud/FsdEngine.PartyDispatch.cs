@@ -9,7 +9,7 @@ using DeepDungeon.Fsd.Runtime;
 
 namespace DeepDungeon.Fsd.Dalamud;
 
-internal sealed partial class PartyDispatch(PartyOrder order, int self, int leader)
+internal sealed partial class PartyDispatch(PartyOrder order, int self, int leader, int? localSlot = null)
 {
     internal required Func<string, bool> Send;
     internal readonly PartyOrder Order = order;
@@ -19,7 +19,10 @@ internal sealed partial class PartyDispatch(PartyOrder order, int self, int lead
     internal bool Captain => Self == Leader;
     internal int Group = order.First;
     internal bool Waiting = true, Completed, Cancelled, Released, Wiped;
-    internal int? Slot;
+    internal int? Slot = order.Mode == 0 ? null : localSlot;
+    internal PreparedSaveBinding? EntrySource(int maxFloor) => Prepared
+        ? new(expectedFloor: Group, requiredSlot: Slot, maxFloor: maxFloor) { PartyEntry = true }
+        : null;
     internal int Serial, Attempts;
     internal bool RepeatState;
     internal long NextSend, NextOffer;
@@ -76,14 +79,27 @@ internal partial class FsdEngine
     private PartyHeightMode partyHeightMode = PartyHeightMode.Automatic;
     private float partyHeightFixed = -7f;
     private int first = 1, last = 10;
-    private long lastOrder, invalidSince;
+    private int? nextPartySlot;
+    private static readonly string[] PartySlots = ["自動按起始層", "存檔 1", "存檔 2"];
+    private static readonly string[] PartyHeightModes = ["自動", "固定", "關閉"];
+    private long lastOrder, invalidSince, warnedClockOrder;
     private static long PartyNow => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     private void DrawDispatch()
     {
         if (dispatch is not { } task)
         {
-            ImGui.Checkbox("允許自動響應小隊隊長（本次載入）", ref respond);
+            PartySection("本機設定");
+            ImGui.Checkbox("允許自動響應隊長（本次載入）", ref respond);
+            if (respond && !partyListening)
+                ImGui.TextDisabled("隊員等待隊長開始，自動同步高度與挖寶");
+            int slotIndex = (nextPartySlot ?? -1) + 1;
+            PartyInputWidth();
+            if (ImGui.Combo("本機續打槽位", ref slotIndex, PartySlots, PartySlots.Length))
+                nextPartySlot = slotIndex == 0 ? null : slotIndex - 1;
+            if (nextPartySlot.HasValue)
+                ImGui.TextDisabled("僅下次任務有效。新建仍只使用空槽。");
+            ImGui.Spacing();
             if (recoverable != null)
             {
                 if (!respond || Environment.TickCount64 > recoverable.RetryUntil) recoverable = null;
@@ -95,7 +111,12 @@ internal partial class FsdEngine
             }
             return;
         }
-        ImGui.TextWrapped($"第 {task.Group}–{task.Group + 9} 層，目標 {task.Order.Last} 層");
+        PartySection($"第 {task.Group}–{task.Group + 9} 層   /   目標 {task.Order.Last} 層");
+        int floorNow = PartyScenario.Current?.Floor ?? 0;
+        if (floorNow > 0)
+            ImGui.ProgressBar(Math.Clamp((float)(floorNow - task.Order.First + 1) /
+                (task.Order.Last - task.Order.First + 1), 0, 1), new System.Numerics.Vector2(-1, 0), $"目前第 {floorNow} 層");
+        if (task.Slot is int slot) ImGui.TextUnformatted($"本機組隊存檔 {slot + 1}");
         ImGui.TextWrapped($"隊長同步的飛天遁地：{task.Order.Height.Label}");
         ImGui.TextWrapped(task.Order.Dig
             ? "組隊挖寶 · " + (PartyScenario.Current?.DigStatus ?? "等待普通層")
@@ -112,20 +133,34 @@ internal partial class FsdEngine
             ImGui.TextWrapped(task.Barrier.ConfirmingReturns ? "全員已報到，正在複核本組就緒與暫停狀態。" :
                 "已回入口，等待同隊成員出本並重新報到。本內外隊頻互不可見。");
         else if (task.Waiting) ImGui.TextWrapped("等待參與者就緒及所有暫停發起人繼續。");
-        for (int i = 0; i < partySeats.Length; i++)
+        PartySection("小隊狀態");
+        if (ImGui.BeginTable("##PartyStatus", 2, ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp))
         {
-            if ((partySettings.Participants & 1 << i) == 0) continue;
-            string status = task.Failures[i] ?? ((task.Barrier.Paused & 1 << i) != 0 ? "申請暫停" :
-                task.Regrouping && !task.Captain && i == task.Leader ? "等待隊長在本外放行" :
-                task.Regrouping && task.Captain && !task.Barrier.Ready(i, task.Group) ?
-                    task.Barrier.ConfirmingReturns ? "等待再次確認" : "等待出本報到" :
-                task.Waiting && !task.Captain && i == task.Leader ? "隊長 · 等待放行" :
-                task.Waiting ? task.Barrier.Ready(i, task.Group) ? "已就緒" : $"等待第 {task.Group} 層就緒回覆" :
-                task.Attach ? "接續中" : PartyScenario.Current is { } active &&
-                    (active.Arrival.Missing & 1 << i) == 0 ? "已入場" : "等待入場");
-            ImGui.TextUnformatted($"{partySeats[i].Name} · {status}");
+            ImGui.TableSetupColumn("成員", ImGuiTableColumnFlags.WidthStretch, 1);
+            ImGui.TableSetupColumn("狀態", ImGuiTableColumnFlags.WidthStretch, 1.3f);
+            for (int i = 0; i < partySeats.Length; i++)
+            {
+                if ((partySettings.Participants & 1 << i) == 0) continue;
+                string status = task.Failures[i] ?? ((task.Barrier.Paused & 1 << i) != 0 ? "申請暫停" :
+                    task.Regrouping && !task.Captain && i == task.Leader ? "等待隊長在本外放行" :
+                    task.Regrouping && task.Captain && !task.Barrier.Ready(i, task.Group) ?
+                        task.Barrier.ConfirmingReturns ? "等待再次確認" : "等待出本報到" :
+                    task.Waiting && !task.Captain && i == task.Leader ? "隊長 · 等待放行" :
+                    task.Waiting ? task.Barrier.Ready(i, task.Group) ? "已就緒" : $"等待第 {task.Group} 層就緒回覆" :
+                    task.Attach ? "接續中" : PartyScenario.Current is { } active &&
+                        (active.Arrival.Missing & 1 << i) == 0 ? "已入場" : "等待入場");
+                ImGui.TableNextRow();
+                ImGui.TableSetColumnIndex(0);
+                ImGui.TextUnformatted(partySeats[i].Name);
+                ImGui.TableSetColumnIndex(1);
+                if (task.Failures[i] != null || (task.Barrier.Paused & (1 << i)) != 0)
+                    ImGui.TextColored(new System.Numerics.Vector4(1, .72f, .32f, 1), status);
+                else ImGui.TextWrapped(status);
+            }
+            ImGui.EndTable();
         }
-        if (ImGui.Button(!task.Paused ? "暫停" : task.Waiting ? "繼續" : "取消暫停"))
+        ImGui.Spacing();
+        if (PartyButton(!task.Paused ? "暫停" : task.Waiting ? "繼續" : "取消暫停"))
         {
             PublishState(task, !task.Paused);
             task.RepeatState = true;
@@ -133,7 +168,7 @@ internal partial class FsdEngine
             task.NextSend = Environment.TickCount64 + 3500;
         }
         ImGui.SameLine();
-        if (ImGui.Button("重送狀態") && task.AllowResend(Environment.TickCount64))
+        if (PartyButton("重送狀態") && task.AllowResend(Environment.TickCount64))
         {
             if (PartyScenario.Current is { Floor: > 0 } scenario)
             {
@@ -150,9 +185,9 @@ internal partial class FsdEngine
             else PublishState(task, task.Paused);
         }
         if (task.Captain && task.Waiting && (task.Exhausted || task.ConfirmFailures >= 3 || task.GoAttempts >= 3))
-            ImGui.TextWrapped("已達自動詢問上限，仍會接收回覆。請檢查未就緒隊員後點「重送狀態」。");
+            ImGui.TextWrapped("已達詢問上限。請核對隊員自動響應、版本與雙方系統時間。校時後請重新開始。");
         else if (task.Waiting && Environment.TickCount64 - task.StartedAt > 30000 && task.Barrier.Paused == 0)
-            ImGui.TextWrapped("等待超過 30 秒，請確認全隊版本一致、隊頻與隊員狀態正常，必要時重送或停止。");
+            ImGui.TextWrapped("等待超過 30 秒。請核對隊員自動響應、版本、隊頻及雙方系統時間。");
         if (partyNote.Length > 0) ImGui.TextWrapped(partyNote);
     }
 
@@ -162,32 +197,42 @@ internal partial class FsdEngine
         if (!captain) { ImGui.TextWrapped("調度者須與遊戲小隊隊長一致，請由小隊隊長開始。"); return; }
         var facts = CurrentDutyResumeScenario.ReadFacts(_dutyState, IsRunActive);
         uint dungeon = facts.InDuty ? facts.DungeonId : _configuration.Farming.DungeonId;
-        ImGui.TextWrapped($"地宮：{ExtensionDungeonCatalog.ShortName(dungeon)}（本外沿用 FSD 選擇）");
-        ImGui.Checkbox("組隊挖寶（四宮，開始時同步）", ref partyDig);
-        if (partyDig)
-            ImGui.TextWrapped("自動分配相鄰房間，各自盲踩。找到後由發現者開箱，全隊完成或確認領取後下樓。普通箱分房可另選。");
-        ImGui.TextUnformatted("飛天遁地（全隊，開始時同步）");
-        if (ImGui.RadioButton("自動##party-height", partyHeightMode == PartyHeightMode.Automatic))
-            partyHeightMode = PartyHeightMode.Automatic;
-        ImGui.SameLine();
-        if (ImGui.RadioButton("固定##party-height", partyHeightMode == PartyHeightMode.Fixed))
-            partyHeightMode = PartyHeightMode.Fixed;
-        ImGui.SameLine();
-        if (ImGui.RadioButton("關閉##party-height", partyHeightMode == PartyHeightMode.Off))
-            partyHeightMode = PartyHeightMode.Off;
+        ImGui.Checkbox("組隊挖寶", ref partyDig);
+        if (partyDig && ImGui.IsItemHovered())
+            ImGui.SetTooltip("各自分房盲踩，發現者開箱，全隊完成或確認領取後下樓。");
+        int heightIndex = (int)partyHeightMode;
+        PartyInputWidth();
+        if (ImGui.Combo("飛天遁地", ref heightIndex, PartyHeightModes, PartyHeightModes.Length))
+            partyHeightMode = (PartyHeightMode)heightIndex;
         if (partyHeightMode == PartyHeightMode.Fixed)
+        {
+            PartyInputWidth();
             ImGui.SliderFloat("普通層偏移（米）", ref partyHeightFixed, -15, 15, "%.1f");
-        ImGui.TextWrapped("自動沿用各宮規則。固定只在普通層生效。Boss、結算、過圖、倒地與本層手動時歸零。");
-        if (facts.InDuty && facts.Floor > last) last = (facts.Floor + 9) / 10 * 10;
-        if (!facts.InDuty)
+        }
+        PartySection($"入場設定 · {ExtensionDungeonCatalog.ShortName(dungeon)}");
+        if (facts.InDuty)
+        {
+            if (facts.Floor > last) last = (facts.Floor + 9) / 10 * 10;
+            ImGui.TextDisabled($"從目前第 {facts.Floor} 層接續");
+        }
+        else
         {
             ImGui.Checkbox("使用既有存檔", ref useExisting);
-            if (useExisting)
-                ImGui.TextWrapped("續打請填存檔顯示的起始層（例如通過 10 層後填 11）。沒有存檔要新建時，請取消勾選。");
+            if (useExisting) ImGui.TextWrapped("填寫存檔顯示的起始層。若兩檔同層，請各自在上方指定本機槽位。");
+            PartyInputWidth();
             ImGui.InputInt("起始層", ref first, 10);
         }
+        PartyInputWidth();
         ImGui.InputInt("目標層（10 的倍數）", ref last, 10);
-        if (!ImGui.Button("開始組隊任務") || !PartyStillMatches()) return;
+        ImGui.Spacing();
+        bool start = PartyButton("開始組隊任務");
+        ImGui.SameLine();
+        ImGui.BeginDisabled(Environment.TickCount64 < partyShareAfter);
+        bool share = PartyButton("分享分工");
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("只發送分工。開始任務時才會同步高度與組隊挖寶。");
+        if (share) { SharePartyAssignment(); return; }
+        if (!start || !PartyStillMatches()) return;
         int floor = first;
         if (facts.InDuty && !ContinueExplorationPolicy.TryAttach(facts, out floor, out partyNote)) return;
         var height = new PartyHeight(partyHeightMode, partyHeightMode == PartyHeightMode.Fixed
@@ -208,7 +253,8 @@ internal partial class FsdEngine
         partyProposal = null;
         invalidSince = 0;
         recoverable = null;
-        dispatch = new(order, PartySelf, leader) { Send = SendPartyPacket };
+        dispatch = new(order, PartySelf, leader, nextPartySlot) { Send = SendPartyPacket };
+        nextPartySlot = null;
         BeginRound(dispatch);
         if (dispatch != null) lastOrder = order.Id;
     }
@@ -269,7 +315,7 @@ internal partial class FsdEngine
         task.ResetReadiness(Environment.TickCount64);
         _ddHost?.Context?.RecordDiagnostic?.Invoke("party-round-wait", new { task.Group, task.Captain, task.Self,
             entryMode = task.Attach ? "attach" : task.Prepared ? "existing" : "new",
-            plan.StartFloor, o.Last, paused = task.Barrier.Paused, participants = task.Order.Policy.Participants });
+            sourceSlot = task.Slot, plan.StartFloor, o.Last, paused = task.Barrier.Paused, participants = task.Order.Policy.Participants });
     }
 
     private void PublishState(PartyDispatch task, bool paused)
@@ -317,9 +363,19 @@ internal partial class FsdEngine
         if (dispatch is not { } task)
         {
             if (TryRecoverParty(seats, sender, text)) return;
-            if (!respond || IsRunActive || !seats[sender].Leader ||
-                !PartyOrder.Read(text, PartyRoster.Key(seats), seats.Length, PartyNow, out var order) ||
-                order.Id <= lastOrder) return;
+            if (!respond || IsRunActive || !seats[sender].Leader) return;
+            long now = PartyNow;
+            if (!PartyOrder.Read(text, PartyRoster.Key(seats), seats.Length, now, out var order, out var delta))
+            {
+                if (delta is long skew && now - skew != warnedClockOrder && now - skew > lastOrder)
+                {
+                    warnedClockOrder = now - skew;
+                    partyNote = $"啟動指令與本機時間相差約 {Math.Abs(skew) / 1000} 秒，已停止接收本次指令。請雙方在 Windows「設定 → 時間與語言 → 日期與時間」點「立即同步」，再由隊長重新開始。";
+                    Service.Chat.Print($"[NF3] {partyNote}");
+                }
+                return;
+            }
+            if (order.Id <= lastOrder) return;
             int local = Array.FindIndex(seats, s => s.Id == Service.PlayerState.ContentId);
             if (local < 0 || (order.Policy.Participants & 1 << local) == 0) return;
             IdentifyParty();

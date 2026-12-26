@@ -123,6 +123,7 @@ internal sealed class PreparedSaveBinding
     internal SaveSlotSnapshot? ConfirmedContinuationChoice { get; set; }
     internal int? FailedAttemptFloor { get; init; }
     internal int? InspectSlot { get; init; }
+    internal bool PartyEntry { get; init; }
     public string Description => Pinned is { } value ? $"存檔 {value.Index + 1}，起點 {value.StartFloor} 層" : "唯一存檔待讀取";
 
     public PreparedSaveBinding(bool reusable = false, int? expectedFloor = null, int? requiredSlot = null, int maxFloor = 100) =>
@@ -189,7 +190,12 @@ internal sealed class PreparedSaveBinding
             error = string.Empty;
             return true;
         }
-        if (!PreparedSavePolicy.TryResolve(slots, Reusable ? Pinned : null, Reusable,
+        if (PartyEntry)
+        {
+            if (!PartyCooperation.TryPartySlot(slots, true, ExpectedFloor ?? 0, RequiredSlot ?? Pinned?.Index,
+                    MaxFloor, out source, out error)) return false;
+        }
+        else if (!PreparedSavePolicy.TryResolve(slots, Reusable ? Pinned : null, Reusable,
                 ExpectedFloor, out source, out error, RequiredSlot, MaxFloor)) return false;
         if (RequireCheckpointMatch && source != Pinned)
         {

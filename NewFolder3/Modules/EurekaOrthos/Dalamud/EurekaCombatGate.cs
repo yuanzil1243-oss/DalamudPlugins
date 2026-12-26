@@ -8,9 +8,12 @@ internal static class EurekaCombatGate
     // Same language-independent aura used by the existing deep-dungeon mechanic module.
     internal const uint DreadBeastAura = 2056;
 
-    private static bool TimedPull(RunContext context, IBattleChara target) =>
+    internal static bool TimedPull(RunContext context, IBattleChara target) =>
         EurekaThreatPolicy.IsTimedPull(context.Duty.DungeonId, Service.ClientState.TerritoryType,
-            context.Duty.Floor, target.BaseId, target.NameId);
+            context.Duty.Floor, target.BaseId, target.NameId) ||
+        context.Duty.DungeonId == 3 &&
+        EurekaCounter.DeferPull(context.Duty.DungeonId, Service.ClientState.TerritoryType,
+            context.Duty.Floor, Service.LocalPlayer?.ClassJob.RowId ?? 0, target.BaseId, target.NameId);
 
     internal static bool IsSecondaryPull(RunContext context, IBattleChara target) =>
         TimedPull(context, target) || EurekaThreatPolicy.IsSecondaryPull(context.Duty.DungeonId, Service.ClientState.TerritoryType,

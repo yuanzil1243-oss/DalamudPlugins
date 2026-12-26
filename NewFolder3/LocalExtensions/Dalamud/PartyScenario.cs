@@ -151,6 +151,15 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             var result = entry.Update();
             State = ctx.StatusLine ?? "等待入場";
             if (result.Outcome == EntryOutcome.Pending) return false;
+            if (result.Outcome == EntryOutcome.SourceConflict && task.Prepared)
+            {
+                string hint = group == task.Order.First
+                    ? "續打請核對存檔起始層。若要新建，請取消勾選「使用既有存檔」。"
+                    : "請核對本輪的原存檔，未改選其他槽位。";
+                Hold(result.Reason + " " + hint, true);
+                Service.Chat.Print($"[NF3] 組隊入場停止。{State}");
+                return false;
+            }
             if (result.Outcome != EntryOutcome.Entered) { Hold(result.Reason, true); return false; }
             task.Slot = result.Slot;
             entry.Dispose();
@@ -185,7 +194,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         if (ui.Kind == EntryUiKind.ReadSaves && ui.Slots != null)
         {
             if (!PartyCooperation.TryFollowerSlot(ui.Slots, task.Prepared, group, task.Slot, plan.MaxFloor, out var slot))
-            { Hold("本機無法確認對應的組隊存檔，保留所有存檔。", true); return false; }
+            { task.EndFailure = "SAVE"; Hold("本機無法確認對應的組隊存檔，保留所有存檔。", true); return false; }
             if (DeepDungeonUi.ClickSaveSlotForEntry(slot.Index))
             {
                 task.Slot = slot.Index;
@@ -272,7 +281,12 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         State = message;
         context!.StatusLine = message;
         context.EntryReadyForDuty = false;
-        if (stop) { IsComplete = true; report(message); }
+        if (stop)
+        {
+            if (!task.Completed) task.EndFailure ??= entered ? "HALT" : "ENTRY";
+            IsComplete = true;
+            report(message);
+        }
     }
 
     public void Update(IFramework framework)

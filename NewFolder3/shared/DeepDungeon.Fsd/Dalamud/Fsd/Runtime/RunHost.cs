@@ -50,6 +50,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
             MasterPlayer.MechanicRuntime.IEncounterSource encounterSource,
 			DutyState dutyState,
 			NativeDeepDungeonLogMessageSource logMessageSource,
+			string hostVersion,
 			IFloorEvidenceObserver? floorEvidenceObserver = null,
 			IRunTelemetryObserver? runTelemetryObserver = null,
             Func<IBossMovementStrategy>? spinBossMovementFactory = null)
@@ -58,7 +59,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
             _encounters = encounterSource ?? throw new ArgumentNullException(nameof(encounterSource));
 			_dutyState = dutyState;
 			ArgumentNullException.ThrowIfNull(logMessageSource);
-			_floorController = new FloorPhaseController(logMessageSource, floorEvidenceObserver, runTelemetryObserver,
+			_floorController = new FloorPhaseController(logMessageSource, hostVersion, floorEvidenceObserver, runTelemetryObserver,
                 spinBossMovementFactory);
 		_exit = new ExitPolicyController();
 	}

@@ -18,20 +18,31 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime
 		};
 		private bool _disposed;
 
-		public DeepDungeonRunRecorder(string sessionName)
+		public DeepDungeonRunRecorder(string sessionName) : this(sessionName, GetLogDirectory(), DateTime.UtcNow) { }
+
+		internal DeepDungeonRunRecorder(string sessionName, string logDir, DateTime startedAtUtc)
 		{
-			var logDir = GetLogDirectory();
 			Directory.CreateDirectory(logDir);
 
-			StartedAtUtc = DateTime.UtcNow;
+			StartedAtUtc = startedAtUtc;
 			string timestamp = StartedAtUtc.ToString("yyyyMMdd-HHmmss");
 			string safeSessionName = SanitizeFileSegment(sessionName);
 			_filePath = Path.Combine(logDir, $"{timestamp}-{safeSessionName}.jsonl");
-			_writer = new StreamWriter(_filePath, append: false, new UTF8Encoding(false))
+			// Several clients can return from the same instance in the same second.
+			// Reserve the file atomically, even if the previous writer already closed.
+			FileStream stream;
+			try { stream = File.Open(_filePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read); }
+			catch (IOException) when (File.Exists(_filePath))
 			{
-				AutoFlush = true
-			};
-			RetainApplicableRunLogFiles(logDir, _filePath);
+				_filePath = Path.Combine(logDir, $"{timestamp}-{Guid.NewGuid():N}-{safeSessionName}.jsonl");
+				stream = File.Open(_filePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+			}
+			_writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+			try { RetainApplicableRunLogFiles(logDir, _filePath); }
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				// Another client may still own an older file. Retry retention on the next run.
+			}
 		}
 
 		public string FilePath => _filePath;

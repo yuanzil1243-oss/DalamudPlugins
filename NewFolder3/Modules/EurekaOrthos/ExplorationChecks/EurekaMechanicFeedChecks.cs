@@ -16,7 +16,7 @@ internal static class EurekaMechanicFeedChecks
             new Lumina.LuminaOptions { DefaultExcelLanguage = Lumina.Data.Language.ChineseSimplified });
         MechanicRuntimeEnvironment.Initialize(gameData);
 
-        int checks = EurekaRotationChecks.Run(gameData);
+        int checks = EurekaRotationChecks.Run(gameData) + EurekaCounterChecks.Run(gameData);
         void Check(bool ok, string why) { checks++; if (!ok) throw new Exception(why); }
         var mealSheet = gameData.GetExcelSheet<Lumina.Excel.Sheets.Item>()!;
         var meals = mealSheet.Where(i => i.ItemUICategory.RowId is 45 or 46 && DungeonFoodAssist.IsMeal(i)).ToArray();

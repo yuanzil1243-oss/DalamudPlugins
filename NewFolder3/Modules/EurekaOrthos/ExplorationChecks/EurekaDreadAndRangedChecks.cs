@@ -133,6 +133,13 @@ internal static class EurekaDreadAndRangedChecks
             "U guarded pull uses existing item dispatch before granting permission");
         Check(Calls(typeof(RunContext), "IsNewCombatTargetAllowed", typeof(EurekaCombatGate), "Allows"),
             "real clearing target acquisition uses optional U gates");
+        Check(Calls(typeof(EurekaCombatGate), "TimedPull", typeof(EurekaCounter), "DeferPull") &&
+            Calls(typeof(EurekaCombatGate), "IsSecondaryPull", typeof(EurekaCombatGate), "TimedPull"),
+            "ordinary target and timed pull checks share physical counter filtering");
+        Check(Calls(typeof(FsdEngine), "RestrictOptionalRotation", typeof(FsdEngine), "UpdateEurekaCounterGuard") &&
+            Calls(typeof(FsdEngine), "SuspendOptionalGcdProtection", typeof(FsdEngine), "UpdateEurekaCounterGuard") &&
+            Calls(typeof(FsdEngine), "UpdateEurekaCounterGuard", typeof(EurekaGazePolicy), "StopAutos"),
+            "counter hold reaches rotation suppression, auto-attack stop and watchdog");
         Check(Calls(typeof(EurekaCombatGate), "AllowsGeneralPull", typeof(EurekaRangedPullRuntime), "Allows"),
             "real U target gate calls health policy adapter");
         Check(Calls(typeof(FloorExplorationController), "SelectClearingTarget", typeof(FloorExplorationController), "SelectEurekaSecondaryPull") &&

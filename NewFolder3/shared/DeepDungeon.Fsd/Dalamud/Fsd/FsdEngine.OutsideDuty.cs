@@ -67,6 +67,7 @@ namespace DeepDungeon.Fsd.Dalamud
                     _encounters,
                     _dutyState,
                     _logMessageSource,
+                    _hostVersion,
                     _floorEvidenceObserver,
                     _runTelemetryObserver,
                     _spinBossMovementFactory);

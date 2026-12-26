@@ -62,7 +62,7 @@ internal partial class FsdEngine
             !_currentDeepDungeonState.IsValid || _currentDeepDungeonState.IsTransitioning ||
             _currentDeepDungeonState.Floor != ctx.Duty.Floor || RotationDungeon == 3 && !EurekaRuntime.Enabled ||
             ctx.Duty.Floor == 0 || ctx.Duty.Floor >= (RotationDungeon == 1 ? 200 : 100) || HoldingForClone || ctx.CloneOutputStopped ||
-            EurekaGazePolicy.Holds(ctx) || EvadingWinter() || MechanicExecutionState.ActionsBlocked ||
+            counterHeld || EurekaGazePolicy.Holds(ctx) || EvadingWinter() || MechanicExecutionState.ActionsBlocked ||
             Service.LocalPlayer is not { IsDead:false, Address:not 0 } player ||
             Service.Condition[ConditionFlag.BetweenAreas] || Service.Condition[ConditionFlag.BetweenAreas51] ||
             Service.Condition[ConditionFlag.WatchingCutscene] || Service.Condition[ConditionFlag.WatchingCutscene78] ||

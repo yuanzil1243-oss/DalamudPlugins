@@ -1,6 +1,5 @@
 using System.Numerics;
-using global::Dalamud.Plugin.Ipc;
-using DeepDungeon.Fsd.Core;
+using DeepDungeon.Fsd.Dalamud.moveHelper;
 
 namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor;
 
@@ -10,7 +9,6 @@ internal sealed class PassageDestinationResolver
     public Vector3 ActorPosition => _passageActorPosition;
     public Vector3 WalkingPosition => _passageWalkPosition;
     public bool Projected => _passageProjectionAccepted;
-    private ICallGateSubscriber<Vector3, float, float, Vector3?>? _passageMeshPoint;
     private Vector3 _passageActorPosition, _passageWalkPosition;
     private long _passageProjectionGeneration = -1;
     private DateTime _nextPassageProjectionAt;
@@ -29,9 +27,7 @@ internal sealed class PassageDestinationResolver
         _nextPassageProjectionAt = DateTime.UtcNow.AddSeconds(1);
         try
         {
-            _passageMeshPoint ??= Service.PluginInterface.GetIpcSubscriber<Vector3, float, float, Vector3?>("vnavmesh.Query.Mesh.NearestPoint");
-            if (_passageMeshPoint.HasFunction && PassageNavigationPolicy.TryProjectActor(actor,
-                _passageMeshPoint.InvokeFunc(actor, 0.25f, 4f), out var projected))
+            if (VNav.Router.TryProjectPassage(actor, out var projected))
             {
                 _passageWalkPosition = projected;
                 _passageProjectionAccepted = true;

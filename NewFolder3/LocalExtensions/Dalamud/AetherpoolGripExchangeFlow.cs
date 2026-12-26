@@ -128,7 +128,7 @@ internal sealed class AetherpoolGripExchangeFlow : IDisposable
         ctx.StatusLine = $"{_dungeon.NpcName}：製作{_dungeon.GripName} {CraftedCount}/{_target}，距離 {distance:F1}m";
         if (distance > NpcInteractionGuard.MaxInteractDistance)
         {
-            if (!moveHelper.VNav.NavmeshReady()) return Fail("本外前往 NPC 需要可用的 vnavmesh；請移到 NPC 附近後再啟動。");
+            if (!moveHelper.VNav.NavmeshReady()) return Fail("本外前往 NPC 需要可用的 Navex 或 vnavmesh；請移到 NPC 附近後再啟動。");
             var navigation = _navigation!.Navigate(npc.Position, player.Position, NpcInteractionGuard.InteractionRange);
             if (navigation is NavigationState.Failed or NavigationState.StuckGiveUp) return Fail("前往兌換 NPC 的導航失敗。");
             if (Vector3.DistanceSquared(_lastPosition, player.Position) > .25f)

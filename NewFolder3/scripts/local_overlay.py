@@ -25,6 +25,8 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/ChaseMobsOp.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/FsdEngine.OutsideDuty.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Navigation/VNav.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Navigation/NavigatorVNavAdapter.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/PassageDestinationResolver.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Coord/SiteSearchBoundary.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Helpers/RecoveryPotionHelper.cs',
  'YAxisAdjustController.cs',
@@ -37,6 +39,8 @@ HOOKS = {
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Map/FloorMap.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Map/FloorMapSource.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/RunContext.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/DeepDungeonRunLogExporter.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/DeepDungeonRunRecorder.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Combat/CombatAssistPolicy.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Entry/PtEntryText.cs',
  'shared/DeepDungeon.Fsd/Dalamud/Fsd/Runtime/Floor/EnemyChaseHelper.cs',
@@ -140,6 +144,7 @@ def additions(root):
     files.append(root/'tests/NewFolder3.ContractTests/AetherpoolExchangeTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/RelicPresetTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/PassageRoutingRegressionTests.cs')
+    files.append(root/'tests/NewFolder3.ContractTests/NavigationProviderTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/ModeContinuationTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/FailedAttemptRecoveryTests.cs')
     files.append(root/'tests/NewFolder3.ContractTests/KnockbackProtectionTests.cs')

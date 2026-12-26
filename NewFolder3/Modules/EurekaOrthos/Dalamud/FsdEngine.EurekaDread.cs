@@ -20,11 +20,11 @@ internal partial class FsdEngine
 
     partial void RestrictOptionalRotation(ref bool suppressOutput)
     {
-        suppressOutput |= EurekaGazePolicy.Holds(_ddHost?.Context) || HoldingForClone || EvadingWinter();
+        suppressOutput |= UpdateEurekaCounterGuard() || EurekaGazePolicy.Holds(_ddHost?.Context) || HoldingForClone || EvadingWinter();
         if (_ddHost?.Context is { } ctx)
             ctx.CloneOutputStopped = HoldingForClone && !_rotationControl.DesiredEnabled &&
                 ReadRotationState(EffectiveRotation.Provider) == DeepDungeon.Fsd.Runtime.FsdRotationState.Off;
     }
     partial void SuspendOptionalGcdProtection(ref bool hold) =>
-        hold |= EurekaGazePolicy.Holds(_ddHost?.Context) || HoldingForClone || EvadingWinter() || (IsRunActive && UseEurekaRotation);
+        hold |= UpdateEurekaCounterGuard() || EurekaGazePolicy.Holds(_ddHost?.Context) || HoldingForClone || EvadingWinter() || (IsRunActive && UseEurekaRotation);
 }

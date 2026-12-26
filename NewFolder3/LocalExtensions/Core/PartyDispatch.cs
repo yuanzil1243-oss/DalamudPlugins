@@ -21,6 +21,18 @@ public readonly record struct PartyHeight(PartyHeightMode Mode, int Tenths = 0)
 public readonly record struct PartyOrder(long Id, uint Dungeon, int First, int Last, int Mode, PartyPolicy Policy, PartyHeight Height = default, bool Dig = false)
 {
     public const string Prefix = "NF3P5";
+
+    // Orthos validates a progression origin, not the group being entered.
+    // PartyScenario checks the save and the actual duty against group separately.
+    public FarmingPlan BindRoundPlan(FarmingPlan template, int group, ulong character, uint job) =>
+        template with
+        {
+            PartyHoard = Dig, ExternalSave = true, ExternalSaveCharacter = character, ExternalSaveJob = job,
+            StartFloor = Dungeon == 3 ? template.StartFloor : group,
+            OpenGold = (Policy.Chests & 1) != 0, OpenSilver = (Policy.Chests & 2) != 0,
+            OpenBronze = (Policy.Chests & 4) != 0
+        };
+
     // 0 new, 1 continue, 2 attach
     public string Encode(string key) => FormattableString.Invariant(
         $"{Prefix} {Id} {Dungeon} {First} {Last} {Mode} {(int)Height.Mode} {Height.Tenths} {(Dig ? 1 : 0)} {Policy.Encode(key)}");
@@ -92,6 +104,14 @@ public sealed class PartyBarrier(int participants)
         readyFor[seat] = ready;
         Paused = paused ? Paused | 1 << seat : Paused & ~(1 << seat);
         return true;
+    }
+    public bool Withdraw(int seat, int sequence, int floor)
+    {
+        if (floor != group || (uint)seat >= 4 || (participants & 1 << seat) == 0 ||
+            sequence <= serial[seat]) return false;
+        serial[seat] = sequence;
+        readyFor[seat] = 0;
+        return true; // A failed start must not clear a pause.
     }
     public bool Ready(int seat, int floor) => readyFor[seat] == floor;
     public bool CanStart(int floor) => !CollectingReturns && Paused == 0 && AllReported(floor);

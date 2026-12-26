@@ -115,8 +115,8 @@ internal sealed partial class FloorExplorationController
         if (primary != null) return new(primary.GameObjectId, primary.Position);
 
         bool Eligible(IBattleChara actor) => Available(actor) &&
-            (timed ? EurekaThreatPolicy.IsTimedPull(DungeonId, Service.ClientState.TerritoryType,
-                Floor, actor.BaseId, actor.NameId) && (eurekaWait.LockedTarget == 0 || eurekaWait.LockedTarget == actor.GameObjectId)
+            (timed ? EurekaCombatGate.TimedPull(_ctx, actor) &&
+                (eurekaWait.LockedTarget == 0 || eurekaWait.LockedTarget == actor.GameObjectId)
                 : EurekaThreatPolicy.IsSecondaryPull(DungeonId, Service.ClientState.TerritoryType,
                     Floor, actor.BaseId, actor.NameId)) &&
             EurekaCombatGate.AllowsSecondaryPull(_ctx, actor);

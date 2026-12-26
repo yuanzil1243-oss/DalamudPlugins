@@ -5,7 +5,7 @@ using global::Dalamud.Plugin.Ipc;
 namespace DeepDungeon.Fsd.Dalamud.moveHelper
 {
     // Lightweight VNAV IPC helper wrapper
-    public static class VNav
+    internal static class VNavmesh
     {
 		private static ICallGateSubscriber<T1, T2, object>? TryGetActionAny<T1, T2>(params string[] names)
 		{

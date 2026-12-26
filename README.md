@@ -1,6 +1,6 @@
 # Yuzi · Dalamud 插件库
 
-当前发布 **NewFolder3 0.7.55.2522**，基于官方 .25，附对应源码、扩展壳与校验文件。
+当前发布 **NewFolder3 0.7.55.2523**，基于官方 .25，附对应源码、扩展壳与校验文件。
 
 卫月第三方库链保持：
 
@@ -10,7 +10,7 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 ## 本次更新
 
-调整自动进食的可用性检查，记录跳过原因和使用结果。扩大妖宫交错路卡玛「飞踢后摆尾」第一段的避让范围。已做离线回归，待实战复测。
+优化组队报到、失败提示和重试，修复 U 宫跨层组接续及双开日志冲突。新增 Navex 兼容、U 宫物理反伤保护和运行版本记录。全队请同步更新，实战效果待复测。
 
 ## 四宫组队挖宝（测试）
 
@@ -30,15 +30,15 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 ## 进本和循环
 
-四宫支持自动传送进本。在副本外点击「启动 FSD」或「继续」，会前往所选地宫的入口并自动交互。 跨区传送可能消耗金币或传送券。若游戏弹出传送券确认，请手动选择。自动寻路需要 vnavmesh。
+四宫支持自动传送进本。在副本外点击「启动 FSD」或「继续」，会前往所选地宫的入口并自动交互。 跨区传送可能消耗金币或传送券。若游戏弹出传送券确认，请手动选择。自动寻路支持 Navex 或 vnavmesh，两者就绪时优先使用 Navex。
 
 内置地宫循环（实验）支持以下职业。机工士四宫可用，黑魔法师仅支持妖宫和 U 宫。
 
 默认关闭。先在 FSD 选择地宫，再到「说明」页的「自动输出」选择「内置地宫循环（实验）」。启用前请关闭外部循环和自动选敌。
 
-- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2522.md)
-- [安装包](dist/NewFolder3/0.7.55.2522/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2522/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2522/NewFolder3-overlay.zip)
-- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2522/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
+- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2523.md)
+- [安装包](dist/NewFolder3/0.7.55.2523/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2523/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2523/NewFolder3-overlay.zip)
+- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2523/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
 
 作者 John Smith / Yuzi；[原作者仓库](https://github.com/transparent-duck/NewFolder3)。独立的 NewFolder3ULab 不进入本库链。
 

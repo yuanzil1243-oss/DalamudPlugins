@@ -136,7 +136,7 @@ internal sealed partial class FarmingScenario
                 try
                 {
                     var provider = EntranceRoute.RecoveryProvider(Service.PluginInterface.InstalledPlugins
-                        .Where(p => p.InternalName == "vnavmesh")
+                        .Where(p => p.InternalName is "vnavmesh" or "Navex")
                         .Select(p => (p.Name, p.IsLoaded, !p.IsDev && !p.IsBanned && !p.IsOutdated)).ToArray());
                     if (provider != null)
                         Service.CommandManager.ProcessCommand($"/xlenableplugintemp \"{provider}\"");
@@ -146,7 +146,7 @@ internal sealed partial class FarmingScenario
                     Service.Log.Warning(ex, "Entrance navigation recovery failed");
                 }
             }
-            if (now - meshWait > 90000) return Fail("入口導航網格未就緒，請檢查 vnavmesh。");
+            if (now - meshWait > 90000) return Fail("入口導航網格未就緒，請檢查 Navex 或 vnavmesh。");
             ctx.StatusLine = "等待入口導航網格。";
             return false;
         }

@@ -7,6 +7,9 @@ public readonly record struct EntranceRoute(uint Territory, uint Crystal, string
     public static string? RecoveryProvider((string Name, bool Loaded, bool Eligible)[] plugins)
     {
         if (plugins.Any(p => p.Loaded)) return null;
+        var navex = plugins.Where(p => p.Name == "Navex").ToArray();
+        if (navex.Length == 1 && navex[0].Eligible) return navex[0].Name;
+        plugins = plugins.Where(p => p.Name != "Navex").ToArray();
         var cn = plugins.Where(p => p.Name == "vnavmesh CN").ToArray();
         if (cn.Length != 0) return cn.Length == 1 && cn[0].Eligible ? cn[0].Name : null;
         return plugins.Length == 1 && plugins[0] is { Name: "vnavmesh", Eligible: true }

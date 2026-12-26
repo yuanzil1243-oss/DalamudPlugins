@@ -31,6 +31,7 @@ internal partial class FsdEngine
 
     private void ForgetParty()
     {
+        recoverable = null;
         partyListening = false;
         partyProposal = null;
         partySeats = [];
@@ -116,7 +117,11 @@ internal partial class FsdEngine
                 ImGui.SameLine();
                 if (ImGui.Button("立即恢復")) active.Pause.Resume();
                 ImGui.SameLine();
-                if (ImGui.Button("停止協作")) _ddHost?.StopFsd("party-manual");
+                if (ImGui.Button("停止協作"))
+                {
+                    if (dispatch != null) dispatch.EndFailure = "MANUAL";
+                    _ddHost?.StopFsd("party-manual");
+                }
                 return;
             }
             if (dispatch is { } pending)

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -44,6 +45,12 @@ internal static class Program
         passed += Run("community-usage-scenario-index-mapping", TestCommunityUsageScenarioIndexMapping);
         passed += Run("community-usage-telemetry-contract", TestCommunityUsageTelemetryContract);
         passed += Run("community-long-run-log-contract", TestCommunityLongRunLogContract);
+        passed += Run("run-log-export-loaded-version", TestRunLogExportVersion);
+        passed += Run("party-same-second-run-log-ownership", TestConcurrentPartyLogs);
+        passed += Run("party-failure-withdrawal-retry-and-rejoin", TestPartyRecovery);
+        passed += Run("navigation-auto-provider-selection", NavigationProviderTests.Selection);
+        passed += Run("navigation-plan-state-and-ownership", NavigationProviderTests.Ownership);
+        passed += Run("navigation-passage-and-recovery", NavigationProviderTests.Passage);
         passed += Run("public-manifest-and-release-feed-roots", TestPublicManifestAndReleaseFeedRoots);
         passed += Run("entrance-travel", () =>
         {
@@ -1192,6 +1199,107 @@ internal static class Program
             Reason: outcome == RunFloorTerminalOutcome.PassageCompleted
                 ? "transitioning"
                 : "player-death");
+
+    private static void TestPartyRecovery()
+    {
+        var order = new PartyOrder(123, 3, 1, 30, 0, new PartyPolicy(3, 0, 0, 0, 1, 7, true));
+        var captain = new PartyDispatch(order, 0, 0) { Send = _ => true };
+        var member = new PartyDispatch(order, 1, 0) { Send = _ => true, RetryAfter = 2500, RetryUntil = 120000 };
+        captain.ResetReadiness(0);
+        member.ResetReadiness(0);
+        member.StatePacket(true);
+        Assert(captain.ObserveState(1, member.Serial, 1, true), "pause received");
+        var failure = member.FailurePacket("START").Split(' ');
+        Assert(!captain.ReceiveFailure(2, failure) && !captain.ReceiveFailure(0, failure) &&
+            !captain.ReceiveFailure(1, failure[..5]) && !captain.ReceiveFailure(1, [..failure[..5], "other"]) &&
+            captain.ReceiveFailure(1, failure) && !captain.ReceiveFailure(1, failure), "validate and deduplicate member failure");
+        Assert(!captain.Barrier.Ready(1, 1) && captain.Barrier.Paused == 2 &&
+            !captain.ObserveState(1, 1, 1, false), "failure retracts old ready without cancelling pause");
+        string check = $"{PartyOrder.Prefix} 123 CHECK 1";
+        Assert(!member.CanRecover(check, 3000, false, 0, 0), "paused member stays paused");
+        member.StatePacket(false);
+        Assert(captain.ObserveState(1, member.Serial, 1, false) && captain.Barrier.CanStart(1), "new report restores ready");
+        Assert(!member.CanRecover(check, 2499, false, 0, 0) && member.CanRecover(check, 3000, false, 0, 0) &&
+            !member.CanRecover(check, 120001, false, 0, 0) && !member.CanRecover(check + "1", 3000, false, 0, 0) &&
+            !member.CanRecover(check.Replace("123","124"), 3000, false, 0, 0), "cooldown, expiry, group and session");
+        member.Released = true;
+        string resume = $"{PartyOrder.Prefix} 123 RESUME 1 8";
+        Assert(member.CanRecover(resume, 4000, true, 3, 8) && !member.CanRecover(check, 4000, true, 3, 8) &&
+            !member.CanRecover(resume, 4000, false, 3, 8) && !member.CanRecover(resume, 4000, true, 4, 8) &&
+            !member.CanRecover(resume, 4000, true, 3, 9), "in-duty recovery needs exact local floor and dungeon");
+        member.EndFailure = "MANUAL";
+        Assert(!member.CanRecover(resume, 4000, true, 3, 8), "manual stop prevents recovery");
+        member.EndFailure = null;
+        member.Wiped = true;
+        Assert(!member.CanRecover(resume, 4000, true, 3, 8), "wipe prevents recovery");
+        member.Wiped = false;
+        member.Retries = 2;
+        Assert(!member.CanRecover(resume, 4000, true, 3, 8), "bounded recovery");
+        for (int i = 0; i < 10; i++) captain.SchedulePoll(30000 * i);
+        Assert(captain.Polls == 4 && captain.Exhausted && captain.AllowResend(300000) &&
+            !captain.AllowResend(300001), "automatic and manual rate limits");
+        captain.RestartPolling(300000);
+        Assert(!captain.Exhausted && captain.NextPoll == 301800, "manual retry");
+        member.RequestState(1000);
+        member.RequestState(1500);
+        Assert(member.NextSend == 1760, "duplicate CHECK cannot postpone the reply");
+    }
+
+    private static void TestConcurrentPartyLogs()
+    {
+        var dir = Directory.CreateTempSubdirectory("nf3-party-log-");
+        try
+        {
+            var instant = new DateTime(2026, 12, 26, 6, 16, 4, DateTimeKind.Utc);
+            const string name = "DeepDungeonIdle-ddrun";
+            using var captain = new DeepDungeonRunRecorder(name, dir.FullName, instant);
+            captain.Record("captain", new { group = 11 });
+            var files = new string[3];
+            Parallel.For(0, 3, i =>
+            {
+                using var member = new DeepDungeonRunRecorder(name, dir.FullName, instant);
+                member.Record($"member-{i}", new { group = 11 });
+                files[i] = member.FilePath;
+            });
+            captain.Record("CHECK", new { group = 11 });
+            captain.Dispose();
+            using var restart = new DeepDungeonRunRecorder(name, dir.FullName, instant);
+            Assert(Directory.GetFiles(dir.FullName, "*.jsonl").Length == 5, "four clients and restart");
+            Assert(File.ReadAllLines(captain.FilePath).Length == 2, "captain log preserved");
+            for (int i = 0; i < files.Length; ++i)
+                Assert(File.ReadAllText(files[i]).Contains($"member-{i}"), "member log preserved");
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    private static void TestRunLogExportVersion()
+    {
+        var dir = Directory.CreateTempSubdirectory("nf3-export-");
+        try
+        {
+            const string legacy = """{"eventType":"controller-initialized","data":{"mode":"unknown"}}""";
+            const string previous = """{"eventType":"controller-initialized","data":{"hostVersion":"1.2.3.4"}}""";
+            File.WriteAllText(Path.Combine(dir.FullName, "legacy.jsonl"), legacy);
+            File.WriteAllText(Path.Combine(dir.FullName, "previous.jsonl"), previous);
+            var now = DateTime.UtcNow;
+            string path = DeepDungeonRunLogExporter.ExportRecent(dir.FullName, dir.FullName,
+                "NewFolder3.Plugin", "1.2.3.5", now, null, _ => false);
+            using var archive = ZipFile.OpenRead(path);
+            string ReadEntry(string name)
+            {
+                using var reader = new StreamReader(archive.GetEntry(name)!.Open());
+                return reader.ReadToEnd();
+            }
+            using var version = JsonDocument.Parse(ReadEntry("version.json"));
+            var root = version.RootElement;
+            Assert(root.GetProperty("hostIdentity").GetString() == "NewFolder3.Plugin" &&
+                root.GetProperty("exportHostVersion").GetString() == "1.2.3.5" &&
+                root.GetProperty("exportedAtUtc").GetDateTime() == now, "loaded host at export");
+            Assert(ReadEntry("legacy.jsonl") == legacy && ReadEntry("previous.jsonl") == previous,
+                "export must preserve historical run versions and unversioned logs");
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 
     private static void TestCommunityLongRunLogContract()
     {

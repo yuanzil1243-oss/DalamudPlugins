@@ -149,6 +149,23 @@ Check(!EurekaMapAvailability.Has(new(4, 1, 1099, 0)), "other dungeon cannot read
 
 var slots = new[] { new SaveSlotSnapshot(0, false, 11, "11", "self") { RowFingerprint = new('a', 64) },
     new SaveSlotSnapshot(1, true, 0, "empty") };
+Check(FarmingPlan.TryCreate(FarmingMode.DeepProgression, SaveUse.Create, 1, 1, false, false,
+    true, true, false, out var partyTemplate, out _, 3), "U party template");
+foreach (int group in Enumerable.Range(0, 10).Select(i => 1 + i * 10))
+foreach (int mode in new[] { 0, 1, 2 })
+{
+    var order = new PartyOrder(1, 3, mode == 0 ? 1 : group, 100, mode, default, Dig: true);
+    var round = order.BindRoundPlan(partyTemplate!, group, 42, 25);
+    Check(ExtensionDungeonCatalog.SupportsPlan(round) && round.PartyHoard && round.ExternalSave &&
+        round.ExternalSaveCharacter == 42 && round.ExternalSaveJob == 25,
+        $"U party execution group {group} mode {mode}");
+}
+Check(!ExtensionDungeonCatalog.SupportsPlan(partyTemplate! with { StartFloor = 11 }),
+    "U floor 11 remains invalid as a fresh solo progression origin");
+Check(PartyCooperation.TryFollowerSlot(slots, true, 11, 0, 100, out _) &&
+    !PartyCooperation.TryFollowerSlot(slots, true, 1, 0, 100, out _) &&
+    !PartyCooperation.TryFollowerSlot([slots[1]], true, 1, null, 100, out _),
+    "U party still verifies the actual save group and refuses empty saves");
 Check(ContinuationSavePolicy.TryResolve(slots, 1, 100, out var source, out _) && source.Index == 0 && source.StartFloor == 11,
     "post-clear original save identification");
 Check(!ContinuationSavePolicy.TryResolve([slots[0], slots[0] with { Index = 1 }], 1, 100, out _, out _),

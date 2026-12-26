@@ -36,10 +36,21 @@ internal sealed partial class PartyScenario
 
     private bool WaitForArrival()
     {
-        if (Floor != Arrival.Floor || task.Attach || context!.DutyCompletionObserved) return false;
+        if (Floor != Arrival.Floor || context!.DutyCompletionObserved) return false;
+        if (task.Attach)
+        {
+            if (task.ReattachedGroup == task.Group && Floor == task.Group && !rejoinAnnounced)
+            {
+                rejoinAnnounced = true;
+                SendArrival(0);
+            }
+            return false;
+        }
         bool ready = Arrival.Announce(self, Environment.TickCount64, SendArrival);
         return !ready && !Service.Condition[ConditionFlag.InCombat] && !Rescuing;
     }
+
+    private bool rejoinAnnounced;
 
     internal bool WaitForBoss()
     {

@@ -1,4 +1,5 @@
 using System.Reflection;
+using DeepDungeon.Fsd.Core;
 using DeepDungeon.Fsd.Core.EurekaOrthos;
 using DeepDungeon.Fsd.Dalamud;
 using DeepDungeon.Fsd.Dalamud.Encounter;
@@ -111,7 +112,30 @@ internal static class EurekaDreadAndRangedChecks
         policy.End();
         Check(!policy.Active && !policy.Begin(true, true, 8, 1042844, 8, 1700), "ending consumes the pursuit opportunity");
 
-        var dd = new InstanceContentDeepDungeon { DeepDungeonId = 3 };
+        var descent = new FarmingPlan(FarmingMode.DeepProgression, SaveUse.Create, 1, 1, false, false, true, false, false)
+            { DungeonId = 3 };
+        foreach (var run in new[] { descent, descent with { OrdinaryDescent = true }, descent with { FreeExploration = true } })
+        {
+            Check(EurekaFinalItems.NoRegenStorm(run, false, 4, false), "U94 no-regen solo " + run.DisplayName);
+            Check(!EurekaFinalItems.NoRegenStorm(run, false, 0, false) &&
+                !EurekaFinalItems.NoRegenStorm(run, true, 4, true), "only before opening on the no-regen floor");
+        }
+        Check(!EurekaFinalItems.NoRegenStorm(descent with { DungeonId = 4 }, true, 4, false) &&
+            !EurekaFinalItems.NoRegenStorm(descent with { Mode = FarmingMode.Hoard }, false, 4, false),
+            "no extra solo farming or non-U usage");
+        var dd = new InstanceContentDeepDungeon { DeepDungeonId = 3, Floor = 94, PassageProgress = 10 };
+        const uint serenity = FloorInitPlanner.SerenityPomanderSlotIndex;
+        Check(FloorItemExecutor.CanUsePomanderOnFloor(serenity, &dd), "U94 Serenity before passage activation");
+        dd.PassageProgress = 11;
+        Check(!FloorItemExecutor.CanUsePomanderOnFloor(serenity, &dd) &&
+            FloorItemExecutor.CanUsePomanderOnFloor(FloorInitPlanner.FlightPomanderSlotIndex, &dd),
+            "U94 open passage bars Serenity, not next-floor Flight");
+        dd.Floor = 99;
+        Check(FloorItemExecutor.CanUsePomanderOnFloor(serenity, &dd), "boss item policy remains independent");
+        dd.DeepDungeonId = 4;
+        dd.Floor = 94;
+        Check(FloorItemExecutor.CanUsePomanderOnFloor(serenity, &dd), "other dungeons retain their rules");
+        dd = new InstanceContentDeepDungeon { DeepDungeonId = 3 };
         dd.Items[4].ItemId = 21; // Deliberately unlike Excel row and known historical slot numbers.
         Check(FloorExplorationController.TryFindVortex(&dd, out uint slot) && slot == 4,
             "native slot resolved by exact item identity, not Excel ID as index");

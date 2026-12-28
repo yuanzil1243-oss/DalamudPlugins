@@ -29,6 +29,7 @@ internal sealed partial class FloorExplorationController
     private uint dreadSlot;
     private int stormCountBefore;
     private bool eurekaStormDispatched;
+    private bool noRegenCheckLogged;
     private ulong stormCandidate;
 
     internal unsafe void TryUseEurekaFinalItems(InstanceContentDeepDungeon* dd)
@@ -76,12 +77,13 @@ internal sealed partial class FloorExplorationController
     {
         // DeepDungeonBan row 4 is the floor's HP auto-recovery penalty.
         return !IsDisposed && DungeonId == 3 && Kind == FloorRuntimeKind.Normal && _phase == FloorPhase.FloorActive &&
-            dd != null && dd->DeepDungeonId == 3 && dd->Floor == Floor && dd->DeepDungeonBanId == 4 &&
+            dd != null && dd->DeepDungeonId == 3 && dd->Floor == Floor &&
             _ctx is { EntryReadyForDuty: true, StatusIsError: false, AttemptAborted: false,
                 DutyFailureObserved: false, FarmingPlan: { DungeonId: 3 } } &&
-            (_ctx.FarmingPlan.FreeExploration || PartyScenario.Current != null) &&
+            EurekaFinalItems.NoRegenStorm(_ctx.FarmingPlan, PartyScenario.Current != null, dd->DeepDungeonBanId,
+                _ctx.Duty.PassageOpen || DeepDungeonHelper.IsPassageOpen(dd)) &&
             !_ctx.Token.IsCancellationRequested && _ctx.Duty.IsInDuty && !_ctx.Duty.IsTransitioning &&
-            !_ctx.Duty.StateReadFailed && _ctx.Duty.DungeonId == 3 && _ctx.Duty.Floor == Floor && !_ctx.Duty.PassageOpen &&
+            !_ctx.Duty.StateReadFailed && _ctx.Duty.DungeonId == 3 && _ctx.Duty.Floor == Floor &&
             Service.LocalPlayer is { IsDead: false } && PartyScenario.AllowsController(sharedItem: true) &&
             EurekaRuntime.TryRead(3, Service.ClientState.TerritoryType, Floor, Environment.TickCount64, out var frame) &&
             frame.Phase == EurekaPhase.OpenPassage && frame.AllowNewTargets;
@@ -89,14 +91,23 @@ internal sealed partial class FloorExplorationController
 
     internal unsafe bool TryUseEurekaStormForNoRegen(InstanceContentDeepDungeon* dd)
     {
-        if (eurekaStormDispatched || !IsEurekaNoRegenOpening(dd) || UserMovementInput.IsActive ||
-            _navigation?.NeedsSafetyPlan == true || MasterPlayer.MechanicRuntime.MechanicExecutionState.ActionsBlocked ||
-            !TryFindVortex(dd, out var slot) || _ctx.Knowledge.Floor?.WasPomanderUseConfirmed(slot) == true)
+        if (eurekaStormDispatched || !IsEurekaNoRegenOpening(dd)) return false;
+        bool found = TryFindVortex(dd, out var slot);
+        var count = found ? dd->Items[(int)slot].Count : 0;
+        bool manual = UserMovementInput.IsActive;
+        bool unsafeNow = _navigation?.NeedsSafetyPlan == true || MasterPlayer.MechanicRuntime.MechanicExecutionState.ActionsBlocked;
+        if (!noRegenCheckLogged)
+        {
+            noRegenCheckLogged = true;
+            RecordReplayEvent("eureka-no-regen-check", new { floor = Floor, mode = _ctx.FarmingPlan!.DisplayName,
+                found, count, usable = found && dd->Items[(int)slot].IsUsable, manual, unsafeNow });
+        }
+        if (!found || count == 0 || manual || unsafeNow || _ctx.Knowledge.Floor?.WasPomanderUseConfirmed(slot) == true)
             return false;
 
-        var count = dd->Items[(int)slot].Count;
+        // Descent runs use the floor-wide item without opting into a detour for a dread beast.
         Dictionary<ulong, DreadSnapshot>? candidates = null;
-        if (NormalGraph != null)
+        if (NormalGraph != null && (_ctx.FarmingPlan!.FreeExploration || PartyScenario.Current != null))
         {
             candidates = new();
             foreach (var mob in Service.GameObjects.OfType<IBattleNpc>())

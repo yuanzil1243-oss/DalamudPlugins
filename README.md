@@ -1,6 +1,6 @@
 # Yuzi · Dalamud 插件库
 
-当前发布 **NewFolder3 0.7.55.2524**，基于官方 .25，附对应源码、扩展壳与校验文件。
+当前发布 **NewFolder3 0.7.55.2525**，基于官方 .25，附对应源码、扩展壳与校验文件。
 
 卫月第三方库链保持：
 
@@ -10,7 +10,7 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 ## 本次更新
 
-四宫组队支持同层双档本机选槽，组队页采用 FSD 布局。新增启动指令时间偏差提示，优化组队探房与开箱时反复停走的问题。全队请同步更新，待双机复测。
+U 宫普通下底和成就下底遇到禁止自然回血时，开门前会尝试使用大漩涡。普通层开门后停止自动使用魔法效果解除，保留给后续楼层。新增大漩涡检查日志。已离线验证，待实战复测。
 
 ## 四宫组队挖宝（测试）
 
@@ -36,9 +36,9 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 默认关闭。先在 FSD 选择地宫，再到「说明」页的「自动输出」选择「内置地宫循环（实验）」。启用前请关闭外部循环和自动选敌。
 
-- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2524.md)
-- [安装包](dist/NewFolder3/0.7.55.2524/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2524/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2524/NewFolder3-overlay.zip)
-- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2524/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
+- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2525.md)
+- [安装包](dist/NewFolder3/0.7.55.2525/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2525/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2525/NewFolder3-overlay.zip)
+- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2525/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
 
 作者 John Smith / Yuzi；[原作者仓库](https://github.com/transparent-duck/NewFolder3)。独立的 NewFolder3ULab 不进入本库链。
 

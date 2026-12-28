@@ -87,6 +87,9 @@ internal sealed partial class FloorItemExecutor : IDisposable
     }
 
     internal static unsafe bool CanUsePomanderOnFloor(uint slot, InstanceContentDeepDungeon* dd) =>
+#if NEWFOLDER3_U_MODULE
+        AllowsEurekaSerenity(slot, dd) &&
+#endif
         DeepDungeonFloorItemUsePolicy.CanUsePomander(dd->DeepDungeonBanId, slot) &&
         DeepDungeonFloorItemUsePolicy.AllowsNextFloorEffect(slot,
             NextFloorKind(dd) == DeepDungeonFloorKind.Mob);
@@ -225,6 +228,11 @@ internal sealed partial class FloorItemExecutor : IDisposable
 
     public unsafe FloorItemUseResolution? ResolvePending(InstanceContentDeepDungeon* dd)
     {
+#if NEWFOLDER3_U_MODULE
+        // Called every frame, even with no pending request. This executor lives for one floor.
+        if (dd != null && dd->DeepDungeonId == 3 && dd->Floor == _ctx.Duty.Floor)
+            eurekaPassageOpened |= DeepDungeonHelper.IsPassageOpen(dd) || _ctx.Duty.PassageOpen;
+#endif
         var pending = Session.Pending;
         if (pending == null)
             return null;

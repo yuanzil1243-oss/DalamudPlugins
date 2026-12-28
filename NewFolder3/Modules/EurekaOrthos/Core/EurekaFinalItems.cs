@@ -2,6 +2,10 @@ namespace DeepDungeon.Fsd.Core.EurekaOrthos;
 
 public static class EurekaFinalItems
 {
+    public static bool NoRegenStorm(FarmingPlan plan, bool party, byte ban, bool passageOpen) =>
+        plan.DungeonId == 3 && ban == 4 && !passageOpen &&
+        (plan.Mode == FarmingMode.DeepProgression || party);
+
     public static bool SpendSerenity(uint dungeon, int floor, int stock, bool harmful, bool passageOpen) =>
         dungeon == 3 && floor is >= 91 and <= 98 && harmful && !passageOpen && stock >= 99 - floor;
 

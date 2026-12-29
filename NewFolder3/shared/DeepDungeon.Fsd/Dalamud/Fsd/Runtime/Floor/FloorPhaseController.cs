@@ -474,8 +474,10 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor
 				runtime.Survey.ObserveFloorEvidence(dd);
 				runtime.PublishAuthoritativeRunFloorStateIfChanged(dd);
 			}
-			var snapshot = runtime.ObjectEvidence.Current;
-			var now = DateTime.UtcNow;
+            var snapshot = runtime.ObjectEvidence.Current;
+            if (refresh.Attempted && snapshot != null)
+                AtlasRuntime.Observe(_ctx?.Knowledge.Floor, dd, runtime, snapshot);
+            var now = DateTime.UtcNow;
 			if (refresh.Attempted &&
 			    (refresh.MaterialChanged || now - _lastObjectEvidenceTelemetryAt >= TimeSpan.FromSeconds(1)))
 			{

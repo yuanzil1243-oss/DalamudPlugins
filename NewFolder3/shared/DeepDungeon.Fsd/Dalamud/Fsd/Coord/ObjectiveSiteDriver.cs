@@ -625,6 +625,22 @@ internal sealed partial class ObjectiveSiteDriver : IDisposable
             }
         }
 
+        if (blindSearch && _navigationMap != null)
+        {
+            foreach (var sharedSpot in AtlasRuntime.Get(fk))
+            {
+                var pos = sharedSpot.Position();
+                if (sharedSpot.Room == spawnRoom || !_rooms.Contains(sharedSpot.Room) || dist.RoomOf(pos) != sharedSpot.Room ||
+                    !_navigationMap.ContainsWorld(pos) || !_navigationMap.CanStand(pos) ||
+                    !_anchors.Any(a => a.Room == sharedSpot.Room && Vector3.DistanceSquared(a.Pos, pos) <= 900 &&
+                        Math.Abs(a.Pos.Y - pos.Y) <= 8 && _navigationMap.CanTraverse(a.Pos,pos)) ||
+                    candidates.Any(c => Vector3.DistanceSquared(c.Pos,pos) <= .25f)) continue;
+                var key = fk.GetProbeKey(sharedSpot.Room,new RawWorldPosition(pos.X,pos.Y,pos.Z));
+                if (!fk.IsProbeCompleted(key) && !candidates.Any(c => c.Key == key))
+                    candidates.Add((sharedSpot.Room,key,pos,(float)optionalProb.GetValueOrDefault(key)));
+            }
+        }
+
         if (board != null)
             candidates.RemoveAll(p => board.Owner(p.Room) != partyDig!.DigSeat);
 

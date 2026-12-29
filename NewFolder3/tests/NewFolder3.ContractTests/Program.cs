@@ -18,6 +18,7 @@ internal static class Program
     public static int Main()
     {
         int passed = 0;
+        passed += Run("atlas-zip-share-and-dedup", TestAtlas);
         passed += Run("food-global-config-and-meal-filter", TestMealSelection);
         passed += Run("food-four-dungeons-and-boss", TestMealFloors);
         passed += Run("food-receipts-retries-and-boss-timeout", TestMealReceipt);
@@ -260,6 +261,38 @@ internal static class Program
             Assert(PartyCooperation.TryPartySlot([other,last], true, max - 9, null, max, out choice, out _) && choice == last &&
                 !PartyCooperation.TryPartySlot([other,last], true, max + 1, null, max, out _, out _), "terminal group limit");
         }
+    }
+
+    private static void TestAtlas()
+    {
+        var tmp = Directory.CreateTempSubdirectory("nf3-atlas-");
+        try
+        {
+            var sender = new HoardAtlas(Path.Combine(tmp.FullName,"sender"));
+            var receiver = new HoardAtlas(Path.Combine(tmp.FullName,"receiver"));
+            var scope = new AtlasScope(4,1283,21,1);
+            var h = new AtlasPoint(scope,1,"Hoard",10,0,20,1);
+            sender.Record([h,h with { X=10.1f },h with { Kind="Trap" },h with { X=float.NaN }]);
+            Assert(sender.Counts() == (1,1),"count unique positions by kind");
+            string zip = sender.Export();
+            Directory.CreateDirectory(receiver.Root);
+            File.Copy(zip,Path.Combine(receiver.Root,Path.GetFileName(zip)));
+            Assert(receiver.Candidates(scope,_=>{}).Length==0,"ZIP ignored until extracted");
+            ZipFile.ExtractToDirectory(zip,receiver.Root);
+            File.Copy(Directory.GetFiles(receiver.Root,"*.json").Single(),Path.Combine(receiver.Root,"NF3-Map-copy.json"));
+            File.WriteAllText(Path.Combine(receiver.Root,"NF3-Map-broken.json"),"bad");
+            var warning = false;
+            Assert(receiver.Candidates(scope,_=>warning=true).Length==1 && warning,"ignore invalid and duplicate JSON");
+            Assert(receiver.Counts()==(0,0),"no re-export of imports");
+            receiver.Record([h with { Z=20.2f },h with { Z=24 }]);
+            Assert(receiver.Candidates(scope,_=>{}).Length==2,"near points collapse across local and imported maps");
+            Assert(receiver.Candidates(scope with { Layout=0 },_=>{}).Length==0 &&
+                receiver.Candidates(scope with { Floor=22 },_=>{}).Length==0,"scope separation");
+            using var archive = ZipFile.OpenRead(receiver.Export());
+            using var json = JsonDocument.Parse(archive.Entries.Single(e=>e.Name.EndsWith(".json")).Open());
+            Assert(json.RootElement.GetProperty("Points").GetArrayLength()==2,"local only");
+        }
+        finally { tmp.Delete(true); }
     }
 
     private static void TestMealSelection()

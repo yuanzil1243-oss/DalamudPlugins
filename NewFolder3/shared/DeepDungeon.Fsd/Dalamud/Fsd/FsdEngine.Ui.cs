@@ -364,6 +364,7 @@ namespace DeepDungeon.Fsd.Dalamud
 							Service.Log.Error($"[FsdEngine] Run-log export failed: {ex}");
 						}
 					}
+                    DrawAtlasExport();
                     if (liveMaps != null)
                     {
                         ImGui.SameLine();

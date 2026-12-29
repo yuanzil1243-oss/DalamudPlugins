@@ -46,6 +46,17 @@ public static class PartyCooperation
 
     // A client that cannot see or reach the casualty yields its turn without
     // declaring the player revived. The turn order is independent of HUD order.
+    // Phoenix Down can be used within 15 m. Ground navigation cannot
+    // remove a vertical offset: approach in XZ, then ask the game for readiness.
+    public static NavigationRange PhoenixApproach(float heightDelta)
+    {
+        float radius = MathF.Sqrt(MathF.Max(0, 14.7f * 14.7f - heightDelta * heightDelta));
+        return new NavigationRange(Math.Clamp(radius, 1f, 12f), NavigationDistanceMetric.Horizontal);
+    }
+
+    public static bool PhoenixStalled(long started, long now, bool failed) =>
+        failed || now - started >= 12000;
+
     public static int RescueSeat(int helpers, long elapsed, bool altar)
     {
         if (helpers == 0 || elapsed < 2400) return -1;

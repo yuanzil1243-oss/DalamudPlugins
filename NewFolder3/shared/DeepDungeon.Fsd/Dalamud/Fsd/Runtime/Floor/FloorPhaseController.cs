@@ -82,7 +82,7 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor
 		public ObjectiveArbiterDecision CurrentObjectiveDecision => _floorRuntime?.Objectives.ObjectiveDecision ?? default;
 		public bool AllowsCombatChannel =>
 			_floorRuntime is { IsDisposed: false } &&
-			(Service.Condition[ConditionFlag.InCombat] ||
+			(Service.Condition[ConditionFlag.InCombat] || PartyScenario.Current?.AssistingNow == true ||
 			 (_floorRuntime.Objectives.HasObjectiveDecision &&
 			  _floorRuntime.Objectives.ObjectiveDecision.Channels.Combat != CommandChannelPermission.Blocked));
 		public bool AllowsMovementChannel =>
@@ -436,6 +436,8 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor
 				_navHelper?.Cancel();
 		}
 
+        private ulong lastPassageAssist;
+
 		public bool TickCombatChannel(out string status)
 		{
 			status = string.Empty;
@@ -446,6 +448,13 @@ namespace DeepDungeon.Fsd.Dalamud.Runtime.Floor
 				status = _status;
 				return false;
 			}
+            // Exit navigation normally closes the combat channel. Release only our
+            // assist selection when a teammate disengages before we take aggro.
+            bool assisting = PartyScenario.Current?.AssistingNow == true;
+            if (lastPassageAssist != 0 && !assisting && context?.CombatAssist.SelectedId == lastPassageAssist &&
+                !Service.Condition[ConditionFlag.InCombat])
+                context.CombatAssist.Suspend();
+            lastPassageAssist = assisting ? context?.ClearingTargetId ?? 0 : 0;
 			if (context == null || context.FarmingPlan?.ReusesSave == true || !AllowsCombatChannel)
 				return false;
 

@@ -25,7 +25,16 @@ internal sealed partial class PartyScenario
     private bool wipeResultObserved;
     private int previousDead;
     private string? pendingPhoenixTarget;
-    private long confirmUntil;
+    private long confirmUntil, featherSince, retryFeatherAt;
+    private ulong featherTarget;
+
+    private void DeferFeather(RunContext ctx, long now, string reason)
+    {
+        StopRescueMovement();
+        retryFeatherAt = now + 15000;
+        featherSince = 0;
+        ctx.RecordDiagnostic?.Invoke("party-feather-deferred", new { Floor, reason });
+    }
 
     private unsafe void ConfirmPhoenix(long now)
     {
@@ -54,6 +63,8 @@ internal sealed partial class PartyScenario
         Rescuing = false;
         previousDead = 0;
         downSince = nextRescue = nextAccept = 0;
+        featherSince = retryFeatherAt = 0;
+        featherTarget = 0;
         offeredRaise.Clear();
         pendingPhoenixTarget = null;
         ResetSignals(floor);
@@ -103,6 +114,8 @@ internal sealed partial class PartyScenario
         {
             pendingPhoenixTarget = null;
             previousDead = dead;
+            featherSince = retryFeatherAt = 0;
+            featherTarget = 0;
             downSince = now;
             nextRescue = now + 2400;
             for (int i = 0; i < seats.Length; i++)
@@ -122,7 +135,10 @@ internal sealed partial class PartyScenario
             return false;
         }
         if (offeredRaise.Count > 0 && now > confirmUntil && now >= nextRescue)
+        {
             pendingPhoenixTarget = null;
+            offeredRaise.Clear(); // no raise status or receipt: allow a later retry
+        }
         if (now < nextRescue)
         {
             ConfirmPhoenix(now);
@@ -169,7 +185,7 @@ internal sealed partial class PartyScenario
         // Give each helper a turn if the altar is unavailable. An accepted request
         // suppresses further local attempts until that member has revived.
         int featherSeat = PartyCooperation.RescueSeat(helpers, now - downSince, active);
-        if ((!active || now - downSince > 45000) && self == featherSeat &&
+        if (now >= retryFeatherAt && (!active || now - downSince > 45000) && self == featherSeat &&
             DeepDungeonLootTracker.GetItemCount(PhoenixDown) > 0)
         {
             var party = Service.PartyList;
@@ -182,12 +198,40 @@ internal sealed partial class PartyScenario
                     if (member == null || (ulong)member.ContentId != seats[i].Id || member.CurrentHP != 0 ||
                         member.GameObject is not IBattleChara { IsDead: true, IsTargetable: true } target) continue;
                     if (target.StatusList.Any(status => status.StatusId is 148 or 1140)) continue;
-                    if (!Approach(ctx, target.Position, 12f, "前往使用不死鳥之尾")) return true;
+                    var pos = target.Position;
+                    float dy = pos.Y - player.Position.Y;
+                    if (!float.IsFinite(pos.X) || !float.IsFinite(dy) || !float.IsFinite(pos.Z)) continue;
+                    var range = PartyCooperation.PhoenixApproach(dy);
+                    if (featherSince == 0 || featherTarget != target.GameObjectId)
+                    {
+                        featherSince = now;
+                        featherTarget = target.GameObjectId;
+                        ctx.RecordDiagnostic?.Invoke("party-feather-approach", new { Floor, seat = i, dy, range.Radius });
+                    }
+                    if (!range.HasArrived(player.Position, pos))
+                    {
+                        if (!rescueOwnsMovement)
+                        {
+                            ctx.Navigator.CancelAll();
+                            ctx.CombatAssist.Suspend();
+                            rescueNav ??= new NavigationHelper(ctx.Navigator);
+                            rescueOwnsMovement = true;
+                        }
+                        Hold("前往使用不死鳥之尾");
+                        if (Math.Abs(dy) > 12) pos.Y = player.Position.Y;
+                        var state = player.IsCasting ? default : rescueNav!.Navigate(pos, player.Position, range);
+                        if (!PartyCooperation.PhoenixStalled(featherSince, now, !player.IsCasting && state is (NavigationState.Failed or NavigationState.StuckGiveUp))) return true;
+                        DeferFeather(ctx, now, "unreachable");
+                        break;
+                    }
+                    StopRescueMovement();
+                    Hold("嘗試使用不死鳥之尾");
                     var am = ActionManager.Instance();
                     if (am != null && !player.IsCasting &&
                         am->GetActionStatus(ActionType.Item, PhoenixDown, target.GameObjectId) == Service.ActionStatus_Ready &&
                         FsdActionExecutor.TryUseAction(ActionType.Item, PhoenixDown, target.GameObjectId, false))
                     {
+                        featherSince = 0;
                         pendingPhoenixTarget = seats[i].Name;
                         confirmUntil = now + 6000;
                         offeredRaise.Add(seats[i].Id);
@@ -195,13 +239,15 @@ internal sealed partial class PartyScenario
                         nextRescue = now + 10000;
                         return true;
                     }
-                    StopRescueMovement();
+                    if (now - featherSince < 2500) return true;
+                    DeferFeather(ctx, now, "item-not-ready");
                     break;
                 }
             }
         }
         StopRescueMovement();
-        if (active && self == rescuer && now - downSince >= 57000) downSince = now;
+        if (active && self == rescuer && (now - downSince >= 57000 || now < retryFeatherAt && now - downSince >= 45000))
+            downSince = now;
         if (ctx.DutyCompletionObserved && now - downSince < 20000)
         { Hold("通關，等待隊友復活"); return true; }
         if (active && self != rescuer) { Hold("等待再生設施救援"); return true; }

@@ -7,6 +7,45 @@ using DeepDungeon.Fsd.Dalamud.Map;
 
 internal static class EurekaMechanicFeedChecks
 {
+    private static unsafe int CheckExchangeRows()
+    {
+        // Synthetic add-on memory only. Deliberately move the potion to the ninth row.
+        FFXIVClientStructs.Expansion.FFXIV.Client.UI.Addon.AddonShopExchangeItem shop = default;
+        var unit = (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)&shop;
+        var r = DeepDungeon.Fsd.Core.PotionExchange.For(1)!;
+        shop.ItemsPerRow = 1;
+        shop.Items[8].ItemID = r.Potion;
+        shop.Items[8].Index = 23;
+        shop.Items[8].MaxQuantity = 5;
+        shop.RowMaterialIndex[8] = 31;
+        shop.Materials[31].ItemID = r.Shard;
+        shop.Materials[31].RequiredCount = 1;
+        int checks = 0;
+        void Expect(nint address, int expected)
+        {
+            if (DeepDungeon.Fsd.Dalamud.Runtime.Entry.PotionExchangeUi.LiveIndex(
+                (FFXIVClientStructs.FFXIV.Component.GUI.AtkUnitBase*)address, r, 5) != expected)
+                throw new Exception("shop item and cost validation");
+            checks++;
+        }
+        Expect((nint)unit, 23);
+        shop.Materials[31].ItemID = 23164;
+        Expect((nint)unit, -1);
+        shop.Materials[31].ItemID = r.Shard;
+        shop.Materials[31].RequiredCount = 2;
+        Expect((nint)unit, -1);
+        shop.Materials[31].RequiredCount = 1;
+        shop.Items[8].MaxQuantity = 4;
+        Expect((nint)unit, -1);
+        shop.Items[8].MaxQuantity = 5;
+        shop.Items[9] = shop.Items[8];
+        Expect((nint)unit, -1);
+        shop.Items[9] = default;
+        shop.RowMaterialIndex[8] = uint.MaxValue;
+        Expect((nint)unit, -1);
+        return checks;
+    }
+
     internal static int Run()
     {
         var dataPath = Environment.GetEnvironmentVariable("FFXIV_GAME_DATA");
@@ -18,7 +57,30 @@ internal static class EurekaMechanicFeedChecks
 
         int checks = EurekaRotationChecks.Run(gameData) + EurekaCounterChecks.Run(gameData);
         void Check(bool ok, string why) { checks++; if (!ok) throw new Exception(why); }
+        checks += CheckExchangeRows();
+        var shops = gameData.GetExcelSheet<Lumina.Excel.Sheets.SpecialShop>()!;
+        var npcs = gameData.GetExcelSheet<Lumina.Excel.Sheets.ENpcBase>()!;
+        var talks = gameData.GetExcelSheet<Lumina.Excel.Sheets.CustomTalk>()!;
+        foreach (uint dungeon in new uint[]{1,2,3,4})
+        {
+            var recipe = DeepDungeon.Fsd.Core.PotionExchange.For(dungeon)!;
+            Check(DeepDungeon.Fsd.Dalamud.Runtime.Entry.PotionExchangeUi.VerifyShop(recipe, shops.GetRow(recipe.Shop)),
+                $"verify token shop cost and yield {dungeon}");
+            bool linked = false;
+            foreach (var link in npcs.GetRow(recipe.Npc).ENpcData)
+                if (link.RowType == typeof(Lumina.Excel.Sheets.CustomTalk))
+                    foreach (var s in talks.GetRow(link.RowId).Script)
+                        linked |= s.ScriptArg == recipe.Shop && s.ScriptInstruction.ToString().EndsWith("_TOKEN_SHOP");
+            Check(linked, $"verify NPC token shop link {dungeon}");
+        }
         var mealSheet = gameData.GetExcelSheet<Lumina.Excel.Sheets.Item>()!;
+        for (uint i = 1; i <= 4; i++)
+        {
+            var r = DeepDungeon.Fsd.Core.PotionExchange.For(i)!;
+            Check(mealSheet.GetRow(r.Potion).Name.ToString() == r.PotionName &&
+                  mealSheet.GetRow(r.Shard).Name.ToString() == r.ShardName &&
+                  mealSheet.GetRow(r.Potion).StackSize == 999, "verify potion and shard names and stack size");
+        }
         var meals = mealSheet.Where(i => i.ItemUICategory.RowId is 45 or 46 && DungeonFoodAssist.IsMeal(i)).ToArray();
         Check(meals.Length > 400 && meals.All(i => i.ItemAction.Value.Data[0] == 48 &&
             i.ItemAction.Value.Data[2] > 600 && (!i.CanBeHq || i.ItemAction.Value.DataHQ[0] == 48)),

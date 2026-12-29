@@ -13,6 +13,9 @@ public sealed class FsdSettings
 
     public bool AutoUseFood { get; set; }
     public uint FoodItemId { get; set; }
+    public bool AutoExchangePotion { get; set; }
+    public int PotionExchangeThreshold { get; set; } = 30;
+    public int PotionExchangeGoal { get; set; } = 99;
     public bool AutoUseRecoveryPotion { get; set; }
     public int RecoveryPotionHpThresholdPercent { get; set; } = 90;
     public bool NecromancerAutoOpenGoldChest { get; set; }

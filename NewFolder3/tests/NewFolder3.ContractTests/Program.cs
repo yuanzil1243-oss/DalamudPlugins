@@ -18,6 +18,23 @@ internal static class Program
     public static int Main()
     {
         int passed = 0;
+        passed += Run("party-passage-assist", TestPartyPassageAssist);
+        passed += Run("party-orthos-76-phoenix-offset-replay", () =>
+        {
+            var point = new System.Numerics.Vector3(-193.53f, 14.05f, 368.37f);
+            foreach (var player in new[]{new System.Numerics.Vector3(-191.29f,.11f,368.85f),
+                new System.Numerics.Vector3(-193.63f,.08f,368.37f)})
+            {
+                Assert(!new NavigationRange(12,NavigationDistanceMetric.Spatial).HasArrived(player,point), "old approach never arrived");
+                Assert(PartyCooperation.PhoenixApproach(point.Y-player.Y).HasArrived(player,point), "attempt readiness at projected target");
+            }
+            Assert(PartyCooperation.PhoenixApproach(0).Radius == 12 &&
+                !PartyCooperation.PhoenixApproach(14).HasArrived(System.Numerics.Vector3.Zero, new(7,14,0)), "approach closer at large height difference");
+            Assert(!PartyCooperation.PhoenixStalled(0,11999,false) && PartyCooperation.PhoenixStalled(0,12000,false) &&
+                PartyCooperation.PhoenixStalled(0,200,true), "bound attempts and release failed navigation");
+        });
+        passed += Run("potion-exchange-lots-and-receipts", TestPotionExchange);
+        passed += Run("potion-exchange-readiness", TestPotionReadiness);
         passed += Run("atlas-zip-share-and-dedup", TestAtlas);
         passed += Run("food-global-config-and-meal-filter", TestMealSelection);
         passed += Run("food-four-dungeons-and-boss", TestMealFloors);
@@ -261,6 +278,83 @@ internal static class Program
             Assert(PartyCooperation.TryPartySlot([other,last], true, max - 9, null, max, out choice, out _) && choice == last &&
                 !PartyCooperation.TryPartySlot([other,last], true, max + 1, null, max, out _, out _), "terminal group limit");
         }
+    }
+
+    private static void TestPotionExchange()
+    {
+        var cfg = JsonSerializer.Deserialize<DD.FsdSettings>("{}")!;
+        Assert(!cfg.AutoExchangePotion && cfg.PotionExchangeThreshold == 30 && cfg.PotionExchangeGoal == 99, "opt in");
+        cfg.AutoExchangePotion = true;
+        cfg.AutoUseRecoveryPotion = false;
+        cfg.PotionExchangeThreshold = 12;
+        cfg.PotionExchangeGoal = 77;
+        var saved = JsonSerializer.Deserialize<DD.FsdSettings>(JsonSerializer.Serialize(cfg))!;
+        Assert(saved.AutoExchangePotion && !saved.AutoUseRecoveryPotion &&
+            saved.PotionExchangeThreshold == 12 && saved.PotionExchangeGoal == 77, "independent preference");
+        Assert(PotionExchange.For(0) == null && PotionExchange.For(5) == null, "unknown dungeon");
+        foreach (uint id in new uint[]{1, 2, 3, 4})
+        {
+            var r = PotionExchange.For(id)!;
+            Assert(DungeonCatalog.TryGetByDungeonId(id, out var d) && d.PotsherdItemId == r.Shard &&
+                d.RecoveryPotionItemId == r.Potion && r.Matches(d.RecoveryPotionItemId,20,d.PotsherdItemId,1), "catalog pair");
+            var other = PotionExchange.For(id % 4 + 1)!;
+            Assert(!r.Matches(r.Potion,20,other.Shard,1) && !r.Matches(other.Potion,20,r.Shard,1) &&
+                !r.Matches(r.Potion,10,r.Shard,1) && !r.Matches(r.Potion,20,r.Shard,2), "reject wrong product or cost");
+        }
+        Assert(PotionExchange.ExchangeMenu("道具交换") && !PotionExchange.ExchangeMenu("关于道具交换") &&
+            !PotionExchange.ExchangeMenu("交换光耀圣典") && !PotionExchange.ExchangeMenu("制作光耀聚魔柄"), "exact menu");
+        Assert(PotionExchange.Batches(30,9,30,99,999) == 0 && PotionExchange.Batches(29,9,30,99,999) == 4, "strict threshold");
+        Assert(PotionExchange.Batches(10,9,30,99,999) == 5 && PotionExchange.Batches(19,9,30,99,999) == 4, "round up only");
+        Assert(PotionExchange.Batches(0,2,30,99,999) == 2 && PotionExchange.Batches(0,0,30,99,999) == 0, "available shards");
+        Assert(PotionExchange.Batches(0,9,30,99,19) == 0 && PotionExchange.Batches(0,9,30,99,45) == 2, "bag capacity");
+        Assert(PotionExchange.Batches(0,99,30,10,999) == 0 && PotionExchange.Batches(0,99,1,999,2000) == 50, "limits");
+        Assert(PotionExchange.Received(10,7,5,110,2) && !PotionExchange.Received(10,7,5,110,7) &&
+            !PotionExchange.Received(10,7,5,10,2) && !PotionExchange.Received(10,7,5,90,3), "two-sided receipt");
+    }
+
+    private static void TestPotionReadiness()
+    {
+        var order = new PartyOrder(123, 3, 1, 30, 0, new PartyPolicy(3, 0, 0, 0, 1, 7, true));
+        var leader = new PartyDispatch(order, 0, 0) { Send = _ => true, Restocking = true };
+        var member = new PartyDispatch(order, 1, 0) { Send = _ => true, Restocking = true };
+        leader.ResetReadiness(0);
+        Assert(!leader.Barrier.Ready(0,1) && member.StatePacket(false).Split(' ')[3] == "0", "no premature report");
+        leader.Restocking = false;
+        leader.StatePacket(false);
+        Assert(!leader.Barrier.CanStart(1), "wait for follower");
+        member.Restocking = false;
+        Assert(member.StatePacket(false).Split(' ')[3] == "1" &&
+            leader.ObserveState(1, member.Serial,1,false) && leader.Barrier.CanStart(1), "resume after return");
+    }
+
+    private static void TestPartyPassageAssist()
+    {
+        for (int flags = 0; flags < 32; flags++)
+        {
+            bool allowed = PartyPassageAssist.Eligible((flags & 1) != 0, (flags & 2) != 0,
+                (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, 7, 7, 1);
+            Assert(allowed == (flags == 27), "only normal open party with two combat flags");
+        }
+        Assert(!PartyPassageAssist.Eligible(true,true,false,true,true,8,7,1), "outsider");
+        Assert(!PartyPassageAssist.Eligible(true,true,false,true,true,1,1,1), "own aggro handled separately");
+        Assert(!PartyPassageAssist.Eligible(true,true,false,true,true,0,0,1), "lost actor");
+        var assist = new PartyPassageAssist();
+        assist.Enter(21);
+        PassageFight[] fights = [new(11, 2, .7f, 3, true), new(12, 3, .7f, 10, false),
+            new(13, 3, .7f, 15, true), new(14, 4, .2f, 16, false)];
+        Assert(assist.Pick(fights, 0) == 14, "low HP first");
+        Assert(assist.Track(16, 100, 0) && assist.Track(12, 100, 7000) &&
+            assist.Track(12, 90, 14000), "approach and damage refresh timeout");
+        Assert(!assist.Track(12, 90, 22000) && assist.Target == 0, "abandon stalled target");
+        Assert(assist.Pick(fights, 23000) == 13, "multiple attackers, focus teammate target");
+        assist.Release(true);
+        Assert(assist.Pick(fights, 24000) == 11, "skip unreachable and prefer nearby");
+        assist.Release();
+        Assert(assist.Pick([], 25000) == 0, "empty room returns to passage");
+        assist.Enter(22);
+        Assert(assist.Pick(fights, 26000) == 14, "floor clears failures");
+        assist.Enter(23);
+        Assert(assist.Target == 0, "floor clears lock");
     }
 
     private static void TestAtlas()

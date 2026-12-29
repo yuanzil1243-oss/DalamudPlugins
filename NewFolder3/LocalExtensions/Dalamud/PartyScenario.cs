@@ -81,7 +81,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         : Service.PartyList.Length <= 1;
     internal bool Returning => entered && context is { DutyCompletionObserved: true, DutyFailureObserved: false,
         TerminalRewardsRequired: false, AttemptAborted: false, StatusIsError: false };
-    internal bool Travelling => entry != null || exit != null || rescueOwnsMovement;
+    internal bool Travelling => entry != null || exit != null || rescueOwnsMovement || potionExchange.Navigating;
     private DungeonEntryController? entry;
     private DungeonExitController? exit;
     private bool entered;
@@ -132,6 +132,8 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         ctx.TerminalRewardsRequired = group == plan.TerminalEntryFloor &&
             TerminalRewardExitPolicy.TryGetExitBaseId(plan.DungeonId, plan.MaxFloor, out _);
     }
+
+    private readonly PotionExchangeFlow potionExchange = new();
 
     private unsafe bool Enter(RunContext ctx)
     {
@@ -320,6 +322,17 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         {
             if (!seats.SequenceEqual(PartyRoster.Read())) { ctx.Navigator.CancelAll(); Hold("等待小隊資料"); return; }
             if (ctx.Duty.IsInDuty && (!facts.FloorClassified || !facts.InDuty)) { Hold("等待入場資料"); return; }
+            if (task.Restocking)
+            {
+                if (!potionExchange.Update(ctx, plan.DungeonId, task.Paused))
+                {
+                    State = ctx.StatusLine ?? "等待補充恢復藥劑";
+                    return;
+                }
+                task.Restocking = false;
+                if (task.Captain) task.StatePacket(task.Paused);
+                else task.RequestState(now);
+            }
             if (!Enter(ctx)) return;
             if (!facts.FloorClassified || !facts.InDuty) { Hold("等待入場資料"); return; }
             if (!task.Attach && facts.Floor != group) { Hold("入場樓層與申請不一致。", true); return; }
@@ -412,6 +425,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
         disposed = true;
         if (ReferenceEquals(Current, this)) Current = null;
         StopRescueMovement();
+        potionExchange.Dispose();
         entry?.Dispose();
         exit?.Dispose();
         module?.Dispose();

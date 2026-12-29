@@ -305,6 +305,12 @@ bool primaryOwnsOperation = true)
 #endif
         var target = _chaseHelper.GetClearingTarget(_ctx, _scopeDd, NormalGraph, LastObservedRoomIndex,
             position, out var reason, allowNew, canEngage);
+        if (target == null && _ctx.Duty.PassageOpen && !allowNew &&
+            PartyScenario.Current is { } assistants && assistants.TryPassageAssist(Floor, position, out var help))
+        {
+            target = help;
+            reason = EnemyChaseAcquisitionFailure.None;
+        }
         bool retryLocal = false;
         long tick = Environment.TickCount64;
         bool eligible = DungeonId == 1 && target == null && allowNew && !_ctx.Duty.PassageOpen &&

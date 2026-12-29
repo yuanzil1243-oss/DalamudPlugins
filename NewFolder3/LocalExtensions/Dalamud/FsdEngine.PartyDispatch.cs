@@ -19,6 +19,7 @@ internal sealed partial class PartyDispatch(PartyOrder order, int self, int lead
     internal bool Captain => Self == Leader;
     internal int Group = order.First;
     internal bool Waiting = true, Completed, Cancelled, Released, Wiped;
+    internal bool Restocking;
     internal int? Slot = order.Mode == 0 ? null : localSlot;
     internal PreparedSaveBinding? EntrySource(int maxFloor) => Prepared
         ? new(expectedFloor: Group, requiredSlot: Slot, maxFloor: maxFloor) { PartyEntry = true }
@@ -65,7 +66,7 @@ internal sealed partial class PartyDispatch(PartyOrder order, int self, int lead
     internal bool Prepared => Group != Order.First || Order.Mode == 1;
     internal string StatePacket(bool pause)
     {
-        int ready = Waiting ? Group : 0;
+        int ready = Waiting && !Restocking ? Group : 0;
         Barrier.Observe(Self, ++Serial, ready, pause);
         return $"{PartyOrder.Prefix} {Order.Id} {Serial} {ready} {(pause ? 1 : 0)}";
     }
@@ -265,6 +266,7 @@ internal partial class FsdEngine
         task.Completed = false;
         task.Waiting = !resume;
         task.Released = resume;
+        task.Restocking = !task.Attach && _configuration.AutoExchangePotion;
         task.BeginHandshake();
         StartPartyRound(task);
         if (dispatch == null)
@@ -396,7 +398,7 @@ internal partial class FsdEngine
             task.RequestState(Environment.TickCount64);
             return;
         }
-        if (text == task.Go && sender == task.Leader && task.Waiting && !task.Paused)
+        if (text == task.Go && sender == task.Leader && task.Waiting && !task.Paused && !task.Restocking)
         {
             task.Released = true;
             task.Waiting = false;
@@ -515,6 +517,7 @@ internal partial class FsdEngine
         }
         // A first report proves the member returned, not that everyone
         // heard their latest pause. Ask again once all can share party chat.
+        if (t.Restocking) return;
         if (t.TryConfirmReturns(now))
         {
             if (t.Barrier.ConfirmingReturns)

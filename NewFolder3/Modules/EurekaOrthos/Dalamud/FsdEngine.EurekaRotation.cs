@@ -125,7 +125,7 @@ internal partial class FsdEngine
             ? state.Lifetime.Observe(hasTarget ? id : 0, selected?.CurrentHp ?? 0, now) : null;
         if (state.Waiting(now,player.IsCasting || manager->ActionQueued) || manager->AnimationLock > .05f) return;
         if (hasTarget && !boss && !EnemyChaseHelper.IsAggroedToPlayer(id) &&
-            (RotationDungeon == 3 && !phase.AllowNewTargets || !ctx.IsNewCombatTargetAllowed(selected!))) hasTarget = false;
+            (RotationDungeon == 3 && !phase.AllowNewTargets && PartyScenario.Current?.IsAssisting(selected!) != true || !ctx.IsNewCombatTargetAllowed(selected!))) hasTarget = false;
         if (!hasTarget && !recover) return;
         // A stationary min-hit plan must not restart a hard cast. Keep all real instants.
         bool avoidingThump = RotationDungeon == 3 && ctx.Duty.Floor is >= 71 and <= 79 &&
@@ -267,6 +267,9 @@ internal partial class FsdEngine
             (moving || spell.InstantOnly) && ActionManager.GetAdjustedCastTime(ActionType.Action,adjusted,true)>0) return null;
         if (spell.Aim != EurekaAim.Self)
         {
+            if (PartyScenario.Current != null && ctx.Duty.PassageOpen && !ctx.Duty.IsBossFloor &&
+                !(RotationDungeon is 3 or 4 && ctx.Duty.Floor == 99) &&
+                (data.EffectRange > 0 || !ctx.IsNewCombatTargetAllowed(target))) return null;
             if (!data.CanTargetHostile || !Service.Available_GetActinoInRangeOrLoSStatus.Contains(
                 ActionManager.GetActionInRangeOrLoS(adjusted,(NativeObject*)player.Address,(NativeObject*)target.Address))) return null;
             if (spell.Aim == EurekaAim.Area)

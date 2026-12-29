@@ -12,6 +12,7 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
         ? d
         : DungeonCatalog.PilgrimsTraverse;
     private RunContext? _context;
+    private readonly PotionExchangeFlow _potionExchange = new();
     private DungeonEntryController? _entry;
     private DungeonEntryController? _verification;
     private DungeonExitController? _exit;
@@ -77,6 +78,8 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
         if (!_entered && !ReachEntrance(ctx)) return;
         if (!_entered && session.PendingSecondSlot.HasValue && !PrepareSecondSave(ctx, framework)) return;
         if (!_entered && !TryInitialGripExchange(ctx, framework)) return;
+        if (!_entered && !session.PendingDutyAttachment && !session.HasPendingFloorsetPause &&
+            !_potionExchange.Update(ctx, _dungeon.DungeonId)) return;
         if (!_entered && !TryEnterDuty(ctx)) return;
         if (ctx.Duty.StateReadFailed || ctx.Duty.IsTransitioning || DutyState.IsClientTransitioning) return;
         ObserveDutyCompletion(ctx);
@@ -407,6 +410,7 @@ internal sealed partial class FarmingScenario(FarmingSession session) : IScenari
         _failureVerification?.Dispose();
         _secondReader?.Dispose();
         _exit?.Dispose();
+        _potionExchange.Dispose();
         _gripFlow?.Dispose();
         _context = null;
     }

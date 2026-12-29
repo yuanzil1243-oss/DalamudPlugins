@@ -23,6 +23,7 @@ internal sealed class ExitPassageOp : FloorOperation
     private readonly Func<Vector3?> _walkingTarget;
     private readonly Func<Vector3?> _actorTarget;
     private Stage _stage = Stage.Approach;
+    private bool _assisting;
     private float _transitionWaitSeconds;
     private float _unobservedSeconds;
     private long? _evidenceWhenUnobserved;
@@ -57,6 +58,18 @@ internal sealed class ExitPassageOp : FloorOperation
     {
         if (facts.Floor != _floor)
             return OpStatus.Succeeded;
+
+        _assisting = false;
+        if (_waitingForParty != null && facts.PassageOpen && !facts.PlayerDead && !facts.InCombat &&
+            authority.MaskedDt == 0 && Runtime.PartyScenario.Current is { } party &&
+            party.TryPassageAssist(_floor, facts.PlayerPosition, out var enemy))
+        {
+            _assisting = true;
+            _transitionWaitSeconds = _unobservedSeconds = 0;
+            _stage = Stage.Approach;
+            Claim = new MoveClaim(Priority, new AttackTargetVerb(enemy.GameObjectId, enemy.LivePosition));
+            return OpStatus.Running;
+        }
 
         var walking = _walkingTarget() ?? _nav.Destination;
         var actor = _actorTarget();
@@ -150,5 +163,9 @@ internal sealed class ExitPassageOp : FloorOperation
         return OpStatus.Running;
     }
 
-    internal override void OnNavFailed(DateTime now) => _nav.OnNavFailed(now);
+    internal override void OnNavFailed(DateTime now)
+    {
+        if (_assisting) Runtime.PartyScenario.Current?.AssistUnreachable();
+        else _nav.OnNavFailed(now);
+    }
 }

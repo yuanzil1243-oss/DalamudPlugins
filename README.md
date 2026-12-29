@@ -1,6 +1,6 @@
 # Yuzi · Dalamud 插件库
 
-当前发布 **NewFolder3 0.7.55.2526**，基于官方 .25，附对应源码、扩展壳与校验文件。
+当前发布 **NewFolder3 0.7.55.2527**，基于官方 .25，附对应源码、扩展壳与校验文件。
 
 卫月第三方库链保持：
 
@@ -9,6 +9,14 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 ```
 
 ## 本次更新
+
+四宫组队（测试）修复救援时因高度差反复寻路，使用不死鸟之尾前核对游戏状态，失败后让出移动并重试。开门后可协助队友清理已接战怪物，不主动拉新怪。新增独立的自动兑换地宫恢复药选项，默认关闭，按对应碎片每片 20 瓶整批补充。组队仍为 NF3P5，请全队更新。仅离线验证，待双机实测。
+
+在 FSD 的「恢復藥劑設定」中勾选「自動兌換地宮恢復藥劑」。默认低于 30 瓶时补到至少 99 瓶，按每片 20 瓶向上取整，以材料和背包空间为限。独立于自动吃药，组队时每人自行设置。只认对应的碎片和药品，无法核对时取消本次兑换。
+
+开门协助仅针对正在攻击队友的怪。外部循环请自行关闭可能误拉的范围技能。
+
+## 挖宝地图分享
 
 四宫新增本地挖宝地图分享。FSD 运行期间记录实测宝藏和陷阱，陷阱仅记录。左键「導出挖寶地圖」导出本机数据，右键打开接收目录。解压朋友的 ZIP，放入 NF3-Map-*.json，下一层自动读取并去重，仅在允许盲踩时补充宝藏点。已离线验证，待实战复测。
 
@@ -36,9 +44,9 @@ https://raw.githubusercontent.com/yuanzil1243-oss/DalamudPlugins/main/pluginmast
 
 默认关闭。先在 FSD 选择地宫，再到「说明」页的「自动输出」选择「内置地宫循环（实验）」。启用前请关闭外部循环和自动选敌。
 
-- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2526.md)
-- [安装包](dist/NewFolder3/0.7.55.2526/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2526/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2526/NewFolder3-overlay.zip)
-- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2526/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
+- [使用说明](docs/使用说明.md) · [发布说明](docs/发布说明-0.7.55.2527.md)
+- [安装包](dist/NewFolder3/0.7.55.2527/NewFolder3.zip) · [完整源码包](dist/NewFolder3/0.7.55.2527/NewFolder3-source.zip) · [扩展壳包](dist/NewFolder3/0.7.55.2527/NewFolder3-overlay.zip)
+- [源码目录](NewFolder3/) · [开发说明](docs/开发说明.md) · [构建校验](dist/NewFolder3/0.7.55.2527/BUILDINFO.json) · [第三方声明](docs/第三方声明.md)
 
 作者 John Smith / Yuzi；[原作者仓库](https://github.com/transparent-duck/NewFolder3)。独立的 NewFolder3ULab 不进入本库链。
 

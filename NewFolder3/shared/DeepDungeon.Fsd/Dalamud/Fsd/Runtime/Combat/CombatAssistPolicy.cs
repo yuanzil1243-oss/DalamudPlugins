@@ -112,6 +112,10 @@ internal sealed partial class CombatAssistPolicy
                 context.Encounters.Read().Encounter);
             var choice = SelectAttack(request, player.Position);
             RestrictOptionalCombatChoice(request, ref choice);
+            if (!isBossFloor && passageOpen && PartyScenario.Current != null &&
+                (choice.Target is not { } candidate || !context.IsNewCombatTargetAllowed(candidate) ||
+                 context.IsCombatTargetSuppressed(candidate.GameObjectId)))
+                choice = new(null, "party passage", HoldFire: true);
             var target = choice.Target;
             SelectedId = target?.GameObjectId ?? 0;
             Apply(choice);

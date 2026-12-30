@@ -135,8 +135,51 @@ internal static class EurekaMechanicFeedChecks
         var danger = Kick(kama);
         Check(danger.Shape.Contains(hitPoint) && danger.Shape.Contains(new(299.855f, -353.201f)),
             "PT86 Kama kick covers both start and lethal landing");
-        Check(!danger.Shape.Contains(new(301, -348)) && !danger.Shape.Contains(new(311, -354)),
-            "PT86 kick leaves flank and rear open");
+        var origin = new WPos(kama.Position.X, kama.Position.Z);
+        var axis = kickHeading.Radians().ToDirection();
+        var forward = origin + axis * 2.5f;
+        Check(danger.Shape.Contains(new(311, -354)) && danger.Shape.Contains(origin - axis * 10) &&
+            !danger.Shape.Contains(origin - axis * 12), "PT86 covers rear sweep with a finite retreat");
+        Check(!danger.Shape.Contains(forward + axis.OrthoL() * 6) && !danger.Shape.Contains(forward - axis.OrthoL() * 6)
+            && danger.Shape.Contains(forward + axis.OrthoL() * 4.1f), "PT84/85 widen the kick, keep both forward flanks");
+        var pair = new EncounterContext();
+        EncounterPlanningSnapshot? KamaFrame(double t, MechanicActorSnapshot enemy, params MechanicFeedEvent[] events)
+        {
+            pair.Update(new(at.AddSeconds(t), 1289, 1040, 1, 0, [],
+                [], [player with { Position = new(hitPoint.X, 0, hitPoint.Z) }, enemy]) { Events = events });
+            return pair.CaptureOrdinary();
+        }
+        var kamaStart = KamaFrame(0, kama, kick)!;
+        var kamaFeet = new Vector2(hitPoint.X, hitPoint.Z);
+        var plan = new NavigationPlanner().Plan(new(at, kamaFeet, kamaFeet, .1f, 6,
+            new EncounterTerrainGrid(kamaStart, CancellationToken.None), kamaStart)
+        {
+            PlayerId = 1, Observation = new(kamaFeet, Vector2.Zero, at, NavigationMotion.Instant),
+            IntervalBudget = null
+        }, CancellationToken.None);
+        Check(plan is { Kind: EncounterRouteKind.Ready, PredictedHits: 0 } && plan.Points.Length > 1,
+            $"PT86 escape available ({plan.Reason}/{plan.PredictedHits})");
+        for (double t = 3; t <= 5.15; t += .05)
+        {
+            var a = plan.Points.Last(p => p.Seconds <= t);
+            var b = plan.Points.FirstOrDefault(p => p.Seconds > t, a);
+            var sampleFeet = b.Seconds > a.Seconds ? Vector2.Lerp(a.Position, b.Position, (float)((t-a.Seconds)/(b.Seconds-a.Seconds))) : a.Position;
+            var flank = new WPos(sampleFeet.X, sampleFeet.Y);
+            Check(!danger.Shape.Contains(flank) && (flank-origin).Length() < 10.75f &&
+                (flank-origin).Dot(axis.OrthoL()) * (hitPoint-origin).Dot(axis.OrthoL()) > 0,
+                $"PT86 stays on the near flank through sweep at {t} ({flank})");
+        }
+        var sweeping = KamaFrame(3, kama with { Rotation = 0 }, Effect(6,43132))!;
+        Check(sweeping.Hazards.Single() is { ActionId: 43131 } tail &&
+            ReferenceEquals(kamaStart.Hazards.Single().Shape,tail.Shape) && EncounterHintEvaluator.Active(tail,at.AddSeconds(5.134),0)
+            && CoordPipeline.YieldToHazard(null, sweeping, kama.Position), "PT86 locks heading and movement through latest observed tail");
+        Check(KamaFrame(5.14, kama, Effect(6,43131)) == null, "PT86 releases on tail receipt");
+        KamaFrame(6, kama, kick);
+        Check(KamaFrame(7, kama, new EncounterCastCancelled(6,43132)) == null, "PT86 interrupted cast");
+        KamaFrame(8, kama with { Cast = kick.Cast }, kick);
+        Check(KamaFrame(11.05, kama) != null && KamaFrame(13.9, kama) == null, "PT86 cast sample gap and missing receipts");
+        KamaFrame(14, kama, kick);
+        Check(KamaFrame(15, kama with { IsDead = true }) == null, "PT86 dead caster releases movement");
         Check(!Kick(kama with { NameID = 1 }).Shape.Contains(hitPoint), "Kama clearance is scoped to the caster");
         Check(DungeonFoodAssist.NearHazard([danger], hitPoint) && !DungeonFoodAssist.NearHazard([danger], new(320, -354)),
             "food waits for a nearby hazard, not a distant one");

@@ -648,13 +648,13 @@ bool primaryOwnsOperation = true)
                 _normalActivity.InCombat,
                 coordPlayer.IsDead,
                 _normalActivity.PassageOpen,
-                _navigation!.NeedsSafetyPlan,
+                _navigation!.GetSafetyPlan(out var safety),
                 passageDest,
                 passageCenter,
                 passageRoomIdx,
                 evidence,
                 boundary,
-                passageActorPos);
+                passageActorPos, safety);
 #if NEWFOLDER3_U_MODULE
             if (DungeonId == 3) UpdateEurekaPace(coordPlayer);
             TryUseEurekaLootSprint(coordPlayer);

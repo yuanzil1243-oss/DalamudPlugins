@@ -55,9 +55,14 @@ internal sealed partial class NavigationSurface : INavSurface, IDisposable
         NativeNavigationOutput.GuardWalkInput(_direct);
         _direct.AfterWalkInput = OnNativeWrite;
     }
-    internal bool NeedsSafetyPlan => MechanicExecutionState.MovementBlocked
-        || _snapshotProvider() is { RequiresTimedPlanning: true, BossDead: false } snap
-        && snap.Territory == (ushort)Service.ClientState.TerritoryType;
+    internal bool NeedsSafetyPlan => GetSafetyPlan(out _);
+
+    internal bool GetSafetyPlan(out EncounterPlanningSnapshot? safety)
+    {
+        safety = _snapshotProvider() is { RequiresTimedPlanning: true, BossDead: false } snap
+            && snap.Territory == (ushort)Service.ClientState.TerritoryType ? snap : null;
+        return safety != null || MechanicExecutionState.MovementBlocked;
+    }
 
     internal string? Failure => _failure;
     internal string Status => _lastDiagState;

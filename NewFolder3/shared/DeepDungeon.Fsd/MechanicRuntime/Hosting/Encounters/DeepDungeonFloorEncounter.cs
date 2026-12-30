@@ -5,6 +5,7 @@ namespace MasterPlayer.MechanicRuntime;
 internal sealed class DeepDungeonFloorEncounter : EncounterModule
 {
     private static readonly ArenaBounds LocalBounds = new ArenaBoundsSquare(30);
+    private readonly Dictionary<ulong, EncounterHazard> _kama = [];
     private readonly CastStatusHandoff _heat = new(43322, 960, ExecutionRestrictions.StopAll);
     internal ExecutionRestrictions Restrictions(EncounterContext context) => _heat.Current(context);
     private readonly Dictionary<ulong, (AOEShape Shape, int Remaining, DateTime Expires)> _followups = [];
@@ -62,12 +63,17 @@ internal sealed class DeepDungeonFloorEncounter : EncounterModule
             _gazes[cast.Caster] = (cast.Action, gaze, false);
             return;
         }
-        // PT86 Kama: the lethal sample was 2.42m off the cast axis, outside the
-        // 1.5m table half-width. Cover ~11 degrees of heading drift across 8m
-        // without replacing the cast direction with the mob's live facing.
+        // Kama locks both attacks to the cast heading. The five PT86 pairs were
+        // 2.03-2.14s apart. Plan one safe flank through both, including the gap
+        // where there is no visible cast. The rear angle is a conservative mask.
         if (cast.Action == 43132 && context.Frame.Territory == 1289 && actor.NameID == 14204)
         {
-            cast.BindImpact(new SDRect(cast.Origin, cast.Rotation, 9, .75f, 3.25f));
+            var danger = new SDUnion([
+                new SDRect(cast.Origin, cast.Rotation, 10.75f, 1.75f, 4.5f),
+                new SDCone(cast.Origin, 10.75f, cast.Rotation + 180.Degrees(), 96.Degrees())
+            ]);
+            _kama[cast.Caster] = new(danger, cast.Finish.AddSeconds(-.3), EncounterHazardKind.Persistent, cast.Caster, true)
+                { ActionId = cast.Action, ExpiresAt = cast.Finish.AddSeconds(2.5) };
             return;
         }
         AOEShape? explicitShape = cast.Action switch
@@ -88,6 +94,24 @@ internal sealed class DeepDungeonFloorEncounter : EncounterModule
     protected override void Observe(EncounterContext context, MechanicFeedEvent signal, DateTime time)
     {
         _heat.Observe(signal, time);
+        switch (signal)
+        {
+            case EncounterActorRemoved gone:
+                _kama.Remove(gone.ActorId);
+                break;
+            case EncounterCastCancelled { ActionId: 43132 } cancel
+                when _kama.TryGetValue(cancel.ActorId, out var pending) && time < pending.Activation:
+                // Sampled CastInfo can disappear just before the impact packet.
+                _kama.Remove(cancel.ActorId);
+                break;
+            case MechanicEventActionEffect { ActionType: 1, ActionId: 43132 } kick
+                when _kama.TryGetValue(kick.CasterId, out var pair) && pair.ActionId == 43132:
+                _kama[kick.CasterId] = pair with { ActionId = 43131, Activation = time, ExpiresAt = time.AddSeconds(2.5) };
+                break;
+            case MechanicEventActionEffect { ActionType: 1, ActionId: 43131 } tail:
+                _kama.Remove(tail.CasterId);
+                break;
+        }
 #if NEWFOLDER3_U_MODULE
         _eurekaGazes.Observe(context, signal, time);
         if (context.HasEurekaBossModule) return;
@@ -122,11 +146,20 @@ internal sealed class DeepDungeonFloorEncounter : EncounterModule
     internal EncounterHintState CaptureEurekaGaze(EncounterContext context) => _eurekaGazes.Capture(context, []);
 #endif
 
+    protected override void FrameEnded(EncounterContext context)
+    {
+        foreach (var (id, pair) in _kama)
+            if (context.Frame.Now >= pair.ExpiresAt || context.Frame.Territory != 1289 ||
+                context.Actor(id) is not { NameID: 14204, IsDead: false, IsAlly: false })
+                _kama.Remove(id);
+    }
+
     internal override EncounterPlanningSnapshot Capture(EncounterContext context)
     {
         var player = context.Player!;
         var feet = EncounterChaseSequence.Position(player);
         var hazards = new List<EncounterHazard>();
+        if (_kama.Count > 0) hazards.AddRange(_kama.Values);
         var gazes = new List<(Angle, Angle, DateTime)>();
         foreach (var cast in Casts)
         {

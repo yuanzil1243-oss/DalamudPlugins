@@ -1,4 +1,5 @@
 using System.Numerics;
+using DeepDungeon.MechanicGeometry;
 using DeepDungeon.Fsd.Core;
 using DeepDungeon.Fsd.Core.EurekaOrthos;
 using DeepDungeon.Fsd.Dalamud.Coord;
@@ -22,6 +23,7 @@ internal static class EurekaHoardLootChecks
         Require(Side(91, 3) && Side(98, 4) && !Side(89, 3) && !Side(99, 3), "extra silver rooms only U91-98");
         Require(!Side(95, 2) && !Side(95, 7) && !Side(95, 3, 0) && !Side(95, 3, silver:false) &&
             !Side(95, 3, tight:true), "never expand past one door, return to an earlier leg or detour under pressure");
+        CheckHoardAvoidance(Require);
         var obj = new FloorObjectEvidence(1, 20, 21, 0x1EA1F7, new(7, 0, 3), true, "Treasure", 1);
         var now = new DateTime(2026, 12, 10, 1, 0, 0, DateTimeKind.Utc);
         FloorObjectEvidenceSnapshot Snapshot(params FloorObjectEvidence[] boxes) =>
@@ -143,14 +145,58 @@ internal static class EurekaHoardLootChecks
         return checks;
     }
 
+    private static void CheckHoardAvoidance(Action<bool,string> require)
+    {
+        var at = new DateTime(2026,12,30,10,44,0,DateTimeKind.Utc);
+        var site = new ObjectiveSite(1,ObjectiveSiteKind.Candidate,15,new(-398.5634f,6,362.9699f),
+            1,3,ObjectiveSiteStatus.Open,Key:"cand:15");
+        var probe = new SiteWorkOp(site,new(1,site.Key,1),()=>false,false);
+        var start = new Vector3(-397.59775f,6,362.13562f);
+        var outside = start + new Vector3(.25f,0,0);
+        var line = new EncounterHazard(new SDRect(new(start.X,start.Z-6),0.Degrees(),41,0,2.5f),
+            at.AddSeconds(2.984),EncounterHazardKind.Impact,1073780147) { ActionId=44349 };
+        var snap = new EncounterPlanningSnapshot(1290,0,0,at,default,0,false,false,new(-405,360),
+            new ArenaBoundsSquare(30),[line],[],[],[]) { UsesDutyTerrain=true };
+        var pipeline = new CoordPipeline((_,_)=>{});
+        var stub = new Native();
+        void Step(int ms, Vector3 feet, EncounterPlanningSnapshot? danger) =>
+            pipeline.Tick(98,15,at.AddMilliseconds(ms),feet,true,false,false,danger!=null,
+                null,null,-1,null,stub,safety:danger);
+        Step(-2000,start,null);
+        // Bind the recorded candidate without a live game scheduler.
+        typeof(CoordPipeline).GetField("_objectiveOp", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance)!.SetValue(pipeline,probe);
+        for (int i=-18;i<0;i++) Step(i*100,start,null);
+        require(probe.ProtectsCommit && stub.LastVerb is HoldVerb, "PT98 partial dwell");
+        stub.LastVerb=null;
+        for (int i=0;i<114;i++) Step(i*26,i%2==0?start:outside,snap);
+        require(stub.Goals.Count==114 && stub.Goals.All(x=>x==start) && stub.LastVerb==null &&
+            !probe.ProtectsCommit && probe.Failure==null, "PT98 one escape goal, no dwell or retry while crossing 1.4m");
+        var from = new Vector2(start.X,start.Z);
+        var escape = new NavigationPlanner().Plan(new(at,from,from,.1f,6,
+            new EncounterTerrainGrid(snap,CancellationToken.None),snap)
+        {
+            PlayerId=1, Observation=new(from,Vector2.Zero,at,NavigationMotion.Instant), IntervalBudget=null
+        },CancellationToken.None);
+        require(escape is { Kind: EncounterRouteKind.Ready, PredictedHits: 0 } &&
+            escape.Points.Any(p=>p.Seconds < 2.984 && Math.Abs(p.Position.X-start.X)>2.5f),
+            "PT98 stable anchor permits leaving the line before impact");
+        Step(3100,outside,null);
+        require(stub.LastVerb is GoToVerb g && g.Dest==site.Position, "PT98 resume original probe after line");
+        require(!CoordPipeline.YieldToHazard(probe,snap with { Territory=1104 },start) &&
+            !CoordPipeline.YieldToHazard(probe,snap,start+new Vector3(30,0,0)), "U and distant hazards unaffected");
+    }
+
     private sealed class Native : INativeBoundary
     {
         public string? LastNavFailure { get; init; }
         public int Dispatches { get; private set; }
         public NavigationRange ChestRange => new(2);
         public SiteSearchBoundary? Search => null;
-        public NavResult Execute(IClaimVerb? verb) => throw new NotSupportedException();
-        public NavOutcome Navigate(Vector3 dest, float arrivalRadius) => throw new NotSupportedException();
+        public IClaimVerb? LastVerb;
+        public readonly List<Vector3> Goals = [];
+        public NavResult Execute(IClaimVerb? verb) { LastVerb=verb; return new(NavOutcome.Moving); }
+        public NavOutcome Navigate(Vector3 dest, float arrivalRadius) { Goals.Add(dest); return NavOutcome.Moving; }
         public void CancelMovement() { }
         public ChestOvercapProgress ResolveChestOvercap(ChestEntry entry) => throw new NotSupportedException();
         public EnemyChaseTarget? ChaseTarget(Vector3 playerPos, bool allowNewTargets) => null;

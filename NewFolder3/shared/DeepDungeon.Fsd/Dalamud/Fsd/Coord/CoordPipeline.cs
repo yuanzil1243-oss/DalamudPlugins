@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using MasterPlayer.MechanicRuntime;
 using DeepDungeon.Fsd.Core;
 using DeepDungeon.Fsd.Dalamud.Runtime;
 using DeepDungeon.Fsd.Dalamud.Runtime.Floor;
@@ -76,7 +77,8 @@ internal sealed class CoordPipeline
         int passageRoomIndex,
         FloorObjectEvidenceSnapshot? evidence,
         INativeBoundary native,
-        Vector3? passageActorPosition = null)
+        Vector3? passageActorPosition = null,
+        EncounterPlanningSnapshot? safety = null)
     {
         _lastBoundary = native;
         if (floor != _lastFloor)
@@ -126,7 +128,14 @@ internal sealed class CoordPipeline
         // Only a RUNNING operation protects the commit — a retained
         // Failed op must never pin the head through ProtectsCommit.
         var protectsCommit = false;
-        if (_objectiveOp != null)
+        var safetyOwns = planForHazards && !playerDead && YieldToHazard(_objectiveOp, safety, playerPos);
+        if (safetyOwns && _objectiveOp is SiteWorkOp or CollectHoardOp or OpenChestOp)
+        {
+            // No dwell, interaction, retry or retirement while the planner moves us.
+            if (!_lastMasked.Contains(_objectiveOp)) _objectiveOp.OnSuspended();
+            protectsCommit = true;
+        }
+        else if (_objectiveOp != null)
         {
             var authority = AuthorityFor(_objectiveOp);
 #if NEWFOLDER3_U_MODULE
@@ -138,7 +147,8 @@ internal sealed class CoordPipeline
             if (status == OpStatus.Running)
             {
                 protectsCommit = _objectiveOp.ProtectsCommit;
-                _claims.Add((_objectiveOp, _objectiveOp.Claim));
+                // Continue combat observation during Kama, but do not chase through the pair.
+                if (!safetyOwns) _claims.Add((_objectiveOp, _objectiveOp.Claim));
             }
             else
                 RetireObjectiveOp(status, native);
@@ -186,6 +196,7 @@ internal sealed class CoordPipeline
         _lastWinner = winner;
         _lastDt = dt;
         _lastMasked.Clear();
+        if (safetyOwns && _objectiveOp != null) _lastMasked.Add(_objectiveOp);
         foreach (var (op, claim) in _claims)
             if (op != winner && claim.Verb != null)
                 _lastMasked.Add(op);
@@ -205,6 +216,7 @@ internal sealed class CoordPipeline
                 : null,
             navFailure = native.LastNavFailure,
             mechanicEngaged = planForHazards,
+            safetyOwns,
             maskedSec = _objectiveMaskedSec,
             room = facts.RoomIndex,
             inCombat
@@ -213,6 +225,23 @@ internal sealed class CoordPipeline
 
     /// <summary>The last arbitrated movement owner — diagnostics only.</summary>
     internal string MovementOwner => _lastWinner?.Describe() ?? "none";
+
+    // PT98: crossing the 1.4m probe boundary used to alternate Hold and GoTo,
+    // replacing the solver goal every frame. Keep one anchor for nearby casts.
+    internal static bool YieldToHazard(FloorOperation? op, EncounterPlanningSnapshot? safety, Vector3 feet)
+    {
+        if (safety is not { UsesDutyTerrain: true, Territory: >= 1281 and <= 1290 }) return false;
+        var treasure = op is CollectHoardOp or SiteWorkOp
+            { SiteKind: ObjectiveSiteKind.Candidate or ObjectiveSiteKind.Hoard or ObjectiveSiteKind.HoardIndicator };
+        foreach (var hazard in safety.Hazards)
+        {
+            if (hazard.Shape.Distance(new(feet.X, feet.Z)) > 8) continue;
+            if (safety.Territory == 1289 && hazard.ActionId is 43132 or 43131 ||
+                treasure && (hazard.Kind == EncounterHazardKind.Impact || hazard.ExpiresAt.HasValue))
+                return true;
+        }
+        return false;
+    }
 
     // A stationary objective supplies a preference to stay where it was when
     // the hazards appeared. Keep the anchor stable as the follower moves.
@@ -416,6 +445,7 @@ internal sealed class CoordPipeline
         _lastWinner = null;
         _lastMasked.Clear();
         _objectiveMaskedSec = 0;
+        _idleAnchor = null;
         _lastTickUtc = DateTime.MinValue;
         _encounter.Retire();
         _lastBoundary?.CancelMovement();

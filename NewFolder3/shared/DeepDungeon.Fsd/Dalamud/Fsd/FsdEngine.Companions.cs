@@ -141,9 +141,7 @@ internal partial class FsdEngine
 #if NEWFOLDER3_U_MODULE
         if (EurekaRotationScope)
         {
-            ImGui.TextWrapped(RotationDungeon is 3 or 4
-                ? "内置循环支持机工士和黑魔法师。启用前请关闭外部循环和自动选敌。"
-                : "内置循环支持机工士。启用前请关闭外部循环和自动选敌。");
+            ImGui.TextWrapped("组队内置循环支持战士、机工士、召唤师和黑魔法师。单人沿用原入口职业限制。请关闭外部循环和自动选敌。");
         }
 #endif
         if (provider < 0)

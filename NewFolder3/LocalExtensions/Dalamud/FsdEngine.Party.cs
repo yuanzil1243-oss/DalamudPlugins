@@ -179,10 +179,12 @@ internal partial class FsdEngine
         ImGui.PushID("NF3Party");
         try
         {
-            ImGui.TextWrapped("組隊協作（測試） · 2–4 人，建議 4 名遠程 DPS。尚未適配正攻（非飛天遁地）。");
+            ImGui.TextWrapped("組隊協作（測試） · 2–4 人，可由戰士帶遠程 DPS，亦可全遠程。尚未適配正攻（非飛天遁地）。");
             if (ImGui.CollapsingHeader("操作指引##PartyHelp"))
             {
-                ImGui.TextWrapped("全隊更新至同版 NF3，確認輸出循環，到同一入口。內置循環支援四宮機工士、U 宮與妖宮黑魔法師。");
+                ImGui.TextWrapped("全隊更新至同版 NF3，確認輸出循環，到同一入口。四宮組隊內置循環支援戰士、機工士、召喚師及黑魔法師。");
+                ImGui.TextWrapped("召喚優先瞬發，普通層停用主動範圍攻擊。戰士在集火層前優先探索開箱，集火後用飛斧；使用外部循環時請關閉普通層近戰追擊、轉王突進及重複復活。");
+                ImGui.TextWrapped("有守護的戰士優先開王。死宮、天宮沿用轉王策略（天宮 30 層除外），其他隊員遠程輸出。");
                 ImGui.TextWrapped("隊員開啟自動響應。隊長在 FSD 選好地宮，設定分工、起始層和目標層後開始。自身、防禦欄指定強化道具使用者。");
                 ImGui.TextWrapped("分享分工不啟動任務。開始時統一套用隊長的挖寶和高度設定，任務結束後恢復。");
                 ImGui.TextWrapped("續打填存檔起始層。兩檔同層時，開始前各自指定槽位。暫停在出本後生效，由發起人解除。");

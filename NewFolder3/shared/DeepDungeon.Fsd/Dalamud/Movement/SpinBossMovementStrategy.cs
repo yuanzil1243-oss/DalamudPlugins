@@ -82,7 +82,7 @@ internal sealed unsafe class SpinBossMovementStrategy(SpinningMob spin) : IBossM
         RequestsNorthCamera = false;
     }
 
-    private static IBattleChara? FindBoss(Vector3 playerPosition)
+    internal static IBattleChara? FindBoss(Vector3 playerPosition)
     {
         IBattleChara? best = null;
         uint bestMaxHp = 0;

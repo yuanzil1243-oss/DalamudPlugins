@@ -56,6 +56,8 @@ internal sealed partial class CombatAssistPolicy
     // independently selected target when that target is behind a wall.
     private CombatTargetChoice SelectAttack(in CombatTargetRequest request, Vector3 position)
     {
+        if (!request.BossFloor && PartyScenario.Current?.CoverTarget(position) is { } threat)
+            return new(threat, "party-cover");
         if (!request.BossFloor && request.Context?.ClearingTargetId is { } targetId)
         {
             var selected = Service.GameObjects.SearchById(targetId) as IBattleChara;
@@ -116,6 +118,8 @@ internal sealed partial class CombatAssistPolicy
                 (choice.Target is not { } candidate || !context.IsNewCombatTargetAllowed(candidate) ||
                  context.IsCombatTargetSuppressed(candidate.GameObjectId)))
                 choice = new(null, "party passage", HoldFire: true);
+            if (PartyScenario.Current?.HoldOutput == true)
+                choice = new(null, "party roles", HoldFire: true);
             var target = choice.Target;
             SelectedId = target?.GameObjectId ?? 0;
             Apply(choice);
@@ -161,6 +165,7 @@ internal sealed partial class CombatAssistPolicy
 
     internal float GetEngageRange()
     {
+        if (PartyScenario.Current?.RangedTank == true) return 20f;
         var job = Service.LocalPlayer?.ClassJob;
         uint id = job?.RowId ?? 0;
         if (id != _rangeJob || _engageRange == 0)

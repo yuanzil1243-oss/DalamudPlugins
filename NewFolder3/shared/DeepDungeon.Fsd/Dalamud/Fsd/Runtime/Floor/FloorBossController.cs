@@ -37,11 +37,13 @@ internal sealed partial class FloorBossController : IDisposable
     internal string? MovementFailure => _movementFailure;
     private EncounterReadiness? _lastMechanicReadiness;
     private bool _movementStarted;
+    private bool _supporting;
     internal bool UsesSpinStrategy { get; }
     internal string MovementStrategyName => _movementStrategy?.Name ?? "spin";
-    internal bool MovementStarted => _movementStarted;
+    internal bool MovementStarted => _movementStarted || _supporting;
     internal bool AllowsCombatAssist => _movementFailure == null &&
-        (_movementStarted || Service.Condition[ConditionFlag.InCombat]) &&
+        PartyScenario.Current?.WaitForPull != true &&
+        (_movementStarted || _supporting || Service.Condition[ConditionFlag.InCombat]) &&
         (UsesSpinStrategy || _lastMechanicReadiness?.Kind == EncounterReadinessKind.Ready);
     internal bool RequestsNorthCamera => _movementStarted && _movementStrategy?.RequestsNorthCamera == true;
     private bool BossNavigationResolved { get; set; }
@@ -89,6 +91,11 @@ internal sealed partial class FloorBossController : IDisposable
 
     private void StopMovement()
     {
+        if (_supporting)
+        {
+            _supporting = false;
+            _navHelper.Cancel();
+        }
         if (!_movementStarted) return;
         _movementStarted = false;
         try { _movementStrategy?.Stop(); }
@@ -140,6 +147,20 @@ internal sealed partial class FloorBossController : IDisposable
         }
         try
         {
+            if (UsesSpinStrategy && PartyScenario.Current is { StandOff: true } party)
+            {
+                if (_movementStarted) StopMovement();
+                _supporting = true;
+                if (party.MainEnemy is { } boss && Service.LocalPlayer is { } player &&
+                    !party.WaitForPull && !Movement.UserMovementInput.IsActive &&
+                    Vector3.Distance(player.Position, boss.Position) > party.SupportRange + 1f)
+                    _navHelper.Navigate(boss.Position, player.Position, party.SupportRange, retryIntervalSeconds: 2);
+                else
+                    _navHelper.Cancel();
+                UpdateManagedEncounter(dd, "Boss · 協助輸出", party.MainEnemy != null);
+                return;
+            }
+            if (_supporting) StopMovement();
             if (!_movementStarted)
             {
                 _navHelper.Cancel();

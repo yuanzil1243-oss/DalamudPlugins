@@ -44,8 +44,8 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
     internal readonly PartyPause Pause = new();
     internal string State { get; private set; } = "等待樓層";
     internal int Floor { get; private set; }
-    private int ActiveCaller => PartyCooperation.Caller(policy, liveMask);
-    internal bool FocusFollower => policy.Focus(Floor) && self != ActiveCaller && !Rescuing;
+    private int ActiveCaller => roles.Caller;
+    internal bool FocusFollower => policy.Focus(Floor) && self != ActiveCaller && !Rescuing && !BossRoom;
     internal bool Rescuing { get; private set; }
     internal bool BlockPassage => Rescuing && context?.Duty.IsBossFloor == false;
     internal ulong FocusTarget { get; private set; }
@@ -248,7 +248,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
     {
         var party = Service.PartyList;
         casualty = false;
-        int seen = 0, alive = 0;
+        int seen = 0, alive = 0, warriors = 0, stance = 0, ranged = 0;
         FocusTarget = 0;
         CallerPosition = null;
         if (party.IsAlliance || party.Length != seats.Length) return false;
@@ -260,8 +260,17 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             if (slot < 0 || (seen & (1 << slot)) != 0 || (i == party.PartyLeaderIndex) != seats[slot].Leader) return false;
             seen |= 1 << slot;
             if (member.CurrentHP > 0) alive |= 1 << slot;
+            memberIds[slot] = member.EntityId;
+            if (member.ClassJob.RowId == 21)
+            {
+                warriors |= 1 << slot;
+                if (member.Level >= 10) stance |= 1 << slot;
+                if (member.Level >= 15) ranged |= 1 << slot;
+            }
         }
         liveMask = alive;
+        roles = PartyRoles.Resolve(policy, alive, warriors, stance, ranged);
+        ObservePull();
         casualty = seen != alive;
         for (int i = 0; i < party.Length; i++)
         {
@@ -336,7 +345,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             if (!Enter(ctx)) return;
             if (!facts.FloorClassified || !facts.InDuty) { Hold("等待入場資料"); return; }
             if (!task.Attach && facts.Floor != group) { Hold("入場樓層與申請不一致。", true); return; }
-            if (!ContinueExplorationPolicy.TryAttach(facts, out int observed, out var reason) ||
+            if (!ContinueExplorationPolicy.TryAttach(facts, out int observed, out var reason, party: true) ||
                 observed != group || facts.DungeonId != plan.DungeonId)
             { Hold(reason.Length > 0 ? reason : "實際地宮或層組不符。", true); return; }
             task.Waiting = false;
@@ -415,7 +424,7 @@ internal sealed partial class PartyScenario(FarmingPlan plan, int group, PartySe
             State = ctx.StatusLine ?? "等待地圖或機制處理";
             return;
         }
-        State = ctx.StatusLine = $"第 {Floor} 層 · " + (FocusFollower ? "協助集火" :
+        State = ctx.StatusLine = $"第 {Floor} 層 · " + (BossRoom ? BossRole : Scout ? "探索開箱" : FocusFollower ? "協助集火" :
             policy.Focus(Floor) ? "集火帶隊" : "獨立選怪");
     }
 

@@ -292,7 +292,7 @@ bool primaryOwnsOperation = true)
         if (DungeonId == 3) _chaseHelper.EurekaScore ??= ScoreEurekaMob;
         if (allowNew && DungeonId == 3 && Floor is >= 61 and <= 69) RefreshEurekaRoomOrder();
 #endif
-        if (PartyScenario.Current is { FocusFollower: true, FocusTarget: 0 }) allowNew = false;
+        if (PartyScenario.Current is { Scout: true } or { FocusFollower: true, FocusTarget: 0 }) allowNew = false;
         var blockedAggroId = _coordRecoveryController?.BlockedAggroId ?? 0;
         float range = _ctx.CombatAssist.GetEngageRange();
         Func<IBattleChara, bool>? canEngage = blockedAggroId != 0

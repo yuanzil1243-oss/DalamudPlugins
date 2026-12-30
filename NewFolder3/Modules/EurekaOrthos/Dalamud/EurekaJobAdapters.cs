@@ -1,6 +1,9 @@
 using global::Dalamud.Game.ClientState.JobGauge.Types;
 using global::Dalamud.Game.ClientState.Objects.Types;
 using DeepDungeon.Fsd.Core.EurekaOrthos;
+using DeepDungeon.Fsd.Dalamud.Runtime;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using System.Numerics;
 
 namespace DeepDungeon.Fsd.Dalamud;
 
@@ -43,7 +46,7 @@ internal static class EurekaJobs
         return true;
     }
 
-    private static readonly IEurekaJobAdapter[] Available = [new BlackMageAdapter(), new MachinistAdapter()];
+    private static readonly IEurekaJobAdapter[] Available = [new BlackMageAdapter(), new MachinistAdapter(), new WarriorAdapter(), new SummonerAdapter()];
     internal static IEurekaJobAdapter? For(uint job, int level)
     {
         foreach (var adapter in Available)
@@ -96,5 +99,66 @@ internal sealed class MachinistAdapter : IEurekaJobAdapter
             frame.Level >= 76 && OffCooldown(16500) ||
             frame.Level >= 90 && !Has(3865) && OffCooldown(25788),
             frame.Level is >= 10 and < 58 && OffCooldown(2872)));
+    }
+}
+
+internal sealed class WarriorAdapter : IEurekaJobAdapter
+{
+    private readonly Warrior policy = new();
+    public uint Job => policy.Job;
+    public bool Supports(int level) => policy.Supports(level);
+    public uint DotStatus(bool area) => 0;
+    public uint AdditionalPull => 0;
+    private ulong threat, victim;
+    private long seenAt, lastSeen;
+
+    public unsafe IEnumerable<EurekaSpell> Choose(EurekaCombatFrame frame, IBattleChara player)
+    {
+        var am = ActionManager.Instance();
+        var team = PartyScenario.Current;
+        if (am == null || team == null) return [];
+        bool Has(uint id) => player.StatusList.Any(s => s.StatusId == id);
+        var enemy = frame.HasTarget ? Service.TargetManager.Target as IBattleChara : null;
+        long now = Environment.TickCount64;
+        bool lost = enemy != null && frame.InCombat && team.MainTank && !enemy.IsCasting &&
+            team.TargetingAlly(enemy.TargetObjectId) && (!frame.Boss || team.MainEnemy?.GameObjectId == enemy.GameObjectId);
+        if (!lost || threat != enemy?.GameObjectId || victim != enemy?.TargetObjectId || now-lastSeen > 1300)
+            seenAt = now;
+        threat = enemy?.GameObjectId ?? 0;
+        victim = enemy?.TargetObjectId ?? 0;
+        lastSeen = now;
+        float storm = 0;
+        foreach (var status in player.StatusList)
+            if (status.StatusId == 2677) storm = MathF.Abs(status.RemainingTime);
+        bool close = enemy != null && Vector3.Distance(player.Position,enemy.Position) <=
+            3 + player.HitboxRadius + enemy.HitboxRadius;
+        return policy.Choose(frame,new(Service.JobGauges.Get<WARGauge>().BeastGauge,
+            am->Combo.Timer > 0 ? am->Combo.Action : 0,Has(91),team.MainTank,storm,
+            Has(1177) || Has(1303),Has(1897),Has(2624),Has(3834),Has(3901),
+            Has(735) || Has(2678) || Has(89) || Has(3832) || Has(1191),
+            lost && now - seenAt >= 1000,close));
+    }
+}
+
+internal sealed class SummonerAdapter : IEurekaJobAdapter
+{
+    private readonly Summoner policy = new();
+    public uint Job => policy.Job;
+    public bool Supports(int level) => policy.Supports(level);
+    public uint DotStatus(bool area) => 0;
+    public uint AdditionalPull => 0;
+    public unsafe IEnumerable<EurekaSpell> Choose(EurekaCombatFrame frame, IBattleChara player)
+    {
+        var am = ActionManager.Instance();
+        if (am == null) return [];
+        var g = Service.JobGauges.Get<SMNGauge>();
+        bool Has(uint id) => player.StatusList.Any(s => s.StatusId == id);
+        uint ruin = am->GetAdjustedActionId(163);
+        bool demi = ruin is 25820 or 16514 or 36994;
+        return policy.Choose(frame,new(Service.Buddies.PetBuddy != null || g.SummonTimerRemaining > 0,
+            demi,g.HasAetherflowStacks,Has(2701),g.IsTitanReady,g.IsGarudaReady,g.IsIfritReady,
+            g.AttunementCount,g.IsIfritAttuned,am->GetAdjustedActionId(25822),
+            am->GetAdjustedActionId(25800),am->GetAdjustedActionId(7429),Has(3873),Has(167),
+            frame.Boss || frame.AllowArea));
     }
 }

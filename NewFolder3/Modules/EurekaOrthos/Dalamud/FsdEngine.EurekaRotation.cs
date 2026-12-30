@@ -39,9 +39,9 @@ internal partial class FsdEngine
     {
         var pc = Service.LocalPlayer;
         // A higher-level character is synced upon entry.
-        if (pc == null || EurekaJobs.For(pc.ClassJob.RowId, RotationLevel(pc.Level)) == null)
+        if (pc == null || pc.ClassJob.RowId == 21 && dispatch == null || EurekaJobs.For(pc.ClassJob.RowId, RotationLevel(pc.Level)) == null)
         {
-            error = "内置地宫循环（实验）支持四宫机工士、U 宫和妖宫黑魔法师。";
+            error = "内置地宫循环支持机工士、黑魔法师、召唤师，战士限组队协作。";
             return false;
         }
         return EurekaJobs.CheckExternal(static name =>
@@ -126,13 +126,14 @@ internal partial class FsdEngine
         if (state.Waiting(now,player.IsCasting || manager->ActionQueued) || manager->AnimationLock > .05f) return;
         if (hasTarget && !boss && !EnemyChaseHelper.IsAggroedToPlayer(id) &&
             (RotationDungeon == 3 && !phase.AllowNewTargets && PartyScenario.Current?.IsAssisting(selected!) != true || !ctx.IsNewCombatTargetAllowed(selected!))) hasTarget = false;
-        if (!hasTarget && !recover) return;
+        if (!hasTarget && !recover && !(job.Job is 21 or 27 && boss && !combat)) return;
+        if (PartyScenario.Current?.HoldOutput == true) return;
         // A stationary min-hit plan must not restart a hard cast. Keep all real instants.
         bool avoidingThump = RotationDungeon == 3 && ctx.Duty.Floor is >= 71 and <= 79 &&
             EurekaFloorEscape.ExposedToThump(ctx.Encounters.Read().Encounter,
                 new(player.Position.X,player.Position.Z), DateTime.UtcNow) != 0;
         // While crossing sand, even a short stop to settle on a rock must not start a hard cast.
-        bool crossingSand = RotationDungeon == 4 && dd->Floor == 50 && job.Job == 25 &&
+        bool crossingSand = RotationDungeon == 4 && dd->Floor == 50 && job.Job is 25 or 27 &&
             player.StatusList.Any(s => s.StatusId == 567);
         bool escaping = RotationDungeon == 3 && !boss && EurekaFloorEscape.UrgentExit(
             ctx.Encounters.Read().LocalHazards, new(player.Position.X,player.Position.Z), DateTime.UtcNow);
@@ -163,7 +164,7 @@ internal partial class FsdEngine
         float dot = 0;
         if (hasTarget && job.Job == 25)
             foreach (var s in selected!.StatusList)
-                if (s.SourceId == player.EntityId && s.StatusId == (RotationLevel(player.Level) >= 92 ? (area ? 3872u : 3871u) : job.DotStatus(area)))
+                if (s.SourceId == player.EntityId && s.StatusId == (RotationLevel(player.Level) >= 92 ? (area ? 3872u : 3871u) : player.Level < 45 ? 161u : job.DotStatus(area)))
                     dot = Math.Max(dot,s.RemainingTime);
         var frame = new EurekaCombatFrame(RotationLevel(player.Level),(int)player.CurrentMp,(int)player.MaxMp,
             combat,moving,sealedAbilities,boss,hasTarget,hasTarget ? (float)selected!.CurrentHp/selected.MaxHp : 0,
@@ -207,6 +208,8 @@ internal partial class FsdEngine
                     break;
                 }
         }
+        if (job.Job == 27 && hasTarget && !boss && remaining <= .05f)
+            frame = frame with { AllowArea = !ctx.Duty.PassageOpen && PetImpactClear(selected!) };
         foreach (var spell in job.Choose(frame,player))
         {
             if (spell.Ability && sealedAbilities || spell.Aim == EurekaAim.Area && !area) continue;
@@ -217,8 +220,24 @@ internal partial class FsdEngine
         {
             state.LastDiagnostic=now;
             _ddHost?.FloorController.RecordReplayEvent("eureka-rotation-wait",
-                new { floor=state.Floor,id,frame.Level,frame.Mp,combat,moving,sealedAbilities,area });
+                new { floor=state.Floor,id,job=job.Job,frame.Level,frame.Mp,combat,moving,sealedAbilities,area });
         }
+    }
+
+    // Elemental summons can carry an unlisted pet splash even when the command
+    // itself is marked single-target. Use a conservative horizontal exclusion.
+    private static bool PetImpactClear(IBattleChara center)
+    {
+        foreach (var obj in Service.GameObjects)
+        {
+            if (obj is not IBattleChara mob || mob.GameObjectId == center.GameObjectId ||
+                mob.ObjectKind != ObjectKind.BattleNpc || (BattleNpcSubKind)mob.SubKind != BattleNpcSubKind.Combatant ||
+                mob.IsDead || mob.CurrentHp == 0) continue;
+            float dx = mob.Position.X-center.Position.X, dz = mob.Position.Z-center.Position.Z;
+            float radius = 8 + mob.HitboxRadius;
+            if (dx*dx + dz*dz <= radius*radius) return false;
+        }
+        return true;
     }
 
     private static bool VerifyEurekaPack(RunContext ctx, IBattleChara center,long now,out IBattleChara? extra)
@@ -255,7 +274,14 @@ internal partial class FsdEngine
             manager->AnimationLock>.05f || !spell.Ability && remaining>.05f ||
             MechanicExecutionState.ActionsBlocked || !builtinEnabled) return null;
         uint adjusted=manager->GetAdjustedActionId(spell.Id);
-        bool mch = player.ClassJob.RowId == 31;
+        uint job = player.ClassJob.RowId;
+        bool boss = ctx.Duty.IsBossFloor || RotationDungeon is 3 or 4 && ctx.Duty.Floor == 99;
+        bool mch = job == 31;
+        if (job == 21 && (PartyScenario.Current == null ||
+            !Warrior.Allowed(adjusted,boss,DeepDungeon.Fsd.Runtime.DeepDungeonBossPolicy.UsesSpin(RotationDungeon,ctx.Duty.Floor)) ||
+            spell.Id == 48 && (adjusted != 48 || player.StatusList.Any(s => s.StatusId == 91)))) return null;
+        if (job == 27 && !boss && (Summoner.Splash(adjusted) ||
+            Summoner.PetSplash(adjusted,player.Level) && (ctx.Duty.PassageOpen || !PetImpactClear(target)))) return null;
         if (mch && (adjusted != spell.Id || !Machinist.Allowed(adjusted,RotationDungeon,
             ctx.Duty.IsBossFloor || RotationDungeon is 3 or 4 && ctx.Duty.Floor == 99))) return null;
         bool leyLines = spell.Id == EurekaBlackMage.LeyLines;
@@ -278,7 +304,9 @@ internal partial class FsdEngine
                     Service.TargetManager.Target?.GameObjectId != target.GameObjectId ||
                     !VerifyEurekaPack(ctx,target,now,out _)) return null;
             }
-            else if (data.CastType != 1 && !(mch && adjusted is 25788 or 2890 or 36979 or 36980 or 36981 or 36982)
+            else if (data.CastType != 1 &&
+                !(boss && (job == 27 && Summoner.Splash(adjusted) || job == 21 && adjusted is 25753 or 36925 ||
+                    job == 25 && adjusted == 7422)) && !(mch && adjusted is 25788 or 2890 or 36979 or 36980 or 36981 or 36982)
                 && !(adjusted == 36989 && RotationDungeon == 4)) return null;
         }
         bool reassembledBefore = player.ClassJob.RowId == 31 && player.StatusList.Any(s => s.StatusId == 851);

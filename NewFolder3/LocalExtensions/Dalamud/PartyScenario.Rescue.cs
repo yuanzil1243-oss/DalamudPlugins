@@ -62,11 +62,17 @@ internal sealed partial class PartyScenario
         StopRescueMovement();
         Rescuing = false;
         previousDead = 0;
-        downSince = nextRescue = nextAccept = 0;
+        downSince = nextRescue = nextAccept = nextSpell = swiftUntil = raiseStarted = 0;
+        reservingRaise = false;
+        raiseCandidates = 0;
         featherSince = retryFeatherAt = 0;
         featherTarget = 0;
         offeredRaise.Clear();
         pendingPhoenixTarget = null;
+        pull.Reset();
+        mainEnemyId = coverId = 0;
+        nextCoverScan = nextBossScan = 0;
+        WaitForPull = false;
         ResetSignals(floor);
     }
 
@@ -116,14 +122,17 @@ internal sealed partial class PartyScenario
             previousDead = dead;
             featherSince = retryFeatherAt = 0;
             featherTarget = 0;
-            downSince = now;
+            downSince = raiseStarted = now;
+            raiseCandidates = dead == 0 ? 0 : ReadyCasters();
+            nextSpell = swiftUntil = 0;
             nextRescue = now + 2400;
             for (int i = 0; i < seats.Length; i++)
                 if ((dead & 1 << i) == 0) offeredRaise.Remove(seats[i].Id);
             StopRescueMovement();
         }
         bool combat = Service.Condition[ConditionFlag.InCombat];
-        if (!casualty || combat ||
+        reservingRaise = false;
+        if (!casualty ||
             Service.LocalPlayer is not { IsDead: false } player)
         {
             StopRescueMovement();
@@ -134,6 +143,8 @@ internal sealed partial class PartyScenario
             StopRescueMovement();
             return false;
         }
+        if (combat) StopRescueMovement();
+        if (combat && now < nextRescue) return false;
         if (offeredRaise.Count > 0 && now > confirmUntil && now >= nextRescue)
         {
             pendingPhoenixTarget = null;
@@ -151,6 +162,16 @@ internal sealed partial class PartyScenario
         if (dd == null || dd->Floor != Floor || dd->DeepDungeonId != plan.DungeonId)
         { StopRescueMovement(); Hold("等待救援樓層確認"); return true; }
 
+        if (TryPartyRaise(ctx, player, dead, now, combat))
+        {
+            if (combat) return false;
+            StopRescueMovement();
+            ctx.Navigator.CancelAll();
+            ctx.CombatAssist.Suspend();
+            Hold("等待復生或隊員接受復活");
+            return true;
+        }
+        if (combat) return false;
         int helpers = policy.Participants & liveMask;
         bool active = !ctx.Duty.IsBossFloor && dd->ReturnProgress >= 11;
         int rescuer = PartyCooperation.First(helpers);

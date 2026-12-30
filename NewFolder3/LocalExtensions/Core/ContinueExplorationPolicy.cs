@@ -12,7 +12,7 @@ public static class ContinueExplorationPolicy
     public static bool IsVisible(bool inDeepDungeonTerritory, bool running) =>
         inDeepDungeonTerritory && !running;
 
-    public static bool TryAttach(in ContinueExplorationFacts f, out int groupStart, out string error)
+    public static bool TryAttach(in ContinueExplorationFacts f, out int groupStart, out string error, bool party = false)
     {
         groupStart = 0;
         int maxFloor = f.DungeonId == 1 ? 200 : 100;
@@ -26,7 +26,7 @@ public static class ContinueExplorationPolicy
                 f.RangeStart < 1 || f.RangeEnd > maxFloor || f.RangeEnd - f.RangeStart != 9 ||
                 f.RangeStart % 10 != 1 || f.Floor < f.RangeStart || f.Floor > f.RangeEnd
                 ? "目前區域與地宮樓層不符，等待有效觀測。"
-            : f.DungeonId is 1 or 2 && f.Job is not (23 or 31 or 38)
+            : f.DungeonId is 1 or 2 && f.Job is not (23 or 31 or 38) && !(party && PartyRoles.ExtraJob(f.Job))
                 ? "保留原作者支援範圍：死宮／天宮須使用機工士、吟遊詩人或舞者。"
             : string.Empty;
         if (error.Length != 0) return false;

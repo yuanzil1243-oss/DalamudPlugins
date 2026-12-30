@@ -16,6 +16,8 @@ import tempfile
 from local_version import ROOT, check, make_version
 
 HOOKS = {
+ 'shared/DeepDungeon.Fsd/Dalamud/Movement/SpinBossMovementStrategy.cs',
+ 'shared/DeepDungeon.Fsd/Dalamud/Movement/SpinningMob.cs',
  'shared/DeepDungeon.Fsd/MechanicRuntime/Hosting/EncounterEventSearch.cs',
  'shared/DeepDungeon.Fsd/MechanicRuntime/Hosting/EncounterScoring.cs',
  'shared/DeepDungeon.Fsd/MechanicRuntime/Hosting/Pt50/Pt50PathMechanic.cs',

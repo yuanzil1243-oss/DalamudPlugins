@@ -15,7 +15,7 @@ internal static class EurekaRotationChecks
             !settings.UseBuiltIn(1,true) && !settings.UseBuiltIn(4,true) &&
             settings.Provider==FsdRotationProvider.AEAssist,"preserve provider outside U");
         Check(EurekaJobs.For(25,81)!=null && EurekaJobs.For(25,90)!=null &&
-            EurekaJobs.For(25,80)==null && EurekaJobs.For(35,90)==null,"job registry scope");
+            EurekaJobs.For(25,80)!=null && EurekaJobs.For(35,90)==null,"job registry scope");
         Check(EurekaJobs.CheckExternal(_=>null,out _) && EurekaJobs.CheckExternal(_=>false,out _),
             "absent and stopped providers");
         foreach (var name in new[]{"AEAssist.CombatRoutine.IsRunning","AEAssist4.AutorotationActive",
@@ -258,6 +258,58 @@ internal static class EurekaRotationChecks
             Check(blm.Choose(frame,full).All(x=>x.Id!=3573) && First(frame with {Boss=true},full)==3573,"boss lines");
             Check((First(frame,full)==36989)==(l==100),"star unlock");
         }
+        var war = new Warrior();
+        var smn = new Summoner();
+        var main = new WarriorState(60,37,true,true,30,false,false,false,false,false,false,false,true);
+        var pet = new SummonerState(true,false,false,false,true,true,true,0,false,0,7427,7429,false,false,true);
+        foreach (int sync in Enumerable.Range(1,100))
+        {
+            foreach (uint job in new uint[] {21,25,27,31})
+                Check(EurekaJobs.For(job,sync)?.Job==job,"all sync levels");
+            foreach (bool sealedFloor in new[]{false,true})
+            foreach (bool isBoss in new[]{false,true})
+            foreach (bool moving in new[]{false,true})
+            {
+                var sample = f with {Level=sync, Boss=isBoss, AbilitySealed=sealedFloor, Moving=moving,
+                    GcdLeft=1.5f, Floor=isBoss ? 60 : 59, Dungeon=sync <= 60 ? 1u : sync <= 70 ? 2u : 3u,
+                    PlayerHp=.4f, Interruptible=true};
+                var axe = war.Choose(sample,main with {Guard=false,NeedProvoke=true,Rend=true,Ruination=true,Wrath=true}).ToArray();
+                var gems = smn.Choose(sample,pet with {RuinReady=true,Flash=true,Astral=25836}).ToArray();
+                var candidates = axe.Concat(gems);
+                if (sync <= 80) candidates = candidates.Concat(blm.Choose(sample,fire)).Concat(blm.Choose(sample,ice));
+                foreach (var spell in candidates)
+                {
+                    var row = actions.GetRow(spell.Id);
+                    Check(row.ClassJobLevel <= sync && (!sealedFloor || !spell.Ability) &&
+                        (spell.Id == 3573 ? row.CastType == 7 : spell.Aim==EurekaAim.Self ? row.CanTargetSelf : row.CanTargetHostile),
+                        $"party level/seal/aim: {sync} action {spell.Id}");
+                }
+                Check(axe.All(a=>Warrior.Allowed(a.Id,isBoss,sync <= 70)),"warrior normal and spin restrictions");
+                Check(isBoss || gems.All(a=>!Summoner.Splash(a.Id)),"normal summon area off");
+                Check(!moving || gems.All(a=>a.Id!=163 && a.Id!=25798),"do not start a moving hardcast");
+            }
+        }
+        var duty60 = f with { Level=60, Dungeon=1, Floor=60, Boss=true };
+        Check(war.Choose(duty60,main with {Storm=0,Beast=0}).First().Id==45 &&
+            war.Choose(duty60,main with {Beast=0}).First().Id==42 &&
+            war.Choose(duty60,main).First().Id==3549,"storm vs heal vs spend");
+        Check(war.Choose(duty60 with {Boss=false,Level=14},main).Count()==0 &&
+            war.Choose(duty60 with {Boss=false,Level=15},main).Single().Id==46,"tomahawk unlock");
+        Check(!Warrior.Allowed(7386,true,true) && !Warrior.Allowed(25753,true,true) &&
+            Warrior.Allowed(7386,true,false) && !Warrior.Allowed(32066,false,false),"no dash or stance off");
+        Check(First(duty60,fire)==3577 && First(duty60 with {Level=59},fire)==141 &&
+            First(duty60 with {Level=1},default)==142 && First(duty60 with {Level=35},default)==152 &&
+            First(duty60,ice with {Hearts=0})==3576,"synced caster breakpoints");
+        Check(!blm.Choose(duty60,fire).Any(a=>a.Id==149) &&
+            blm.Choose(duty60 with {Level=34,Mp=0},fire).Take(2).Select(a=>a.Id).SequenceEqual(new uint[]{158,149}),"no early transpose");
+        Check(smn.Choose(f with {Moving=true},pet with {Trance=0}).First().Id==25803 &&
+            smn.Choose(f,pet with {Charges=2,Trance=0}).First().Id==25883 &&
+            smn.Choose(f,pet with {Demi=true}).First().InstantOnly,"smn instant priorities");
+        Check(smn.Choose(f,pet with {SafePet=false,Trance=0}).Single().Id==163 &&
+            smn.Choose(f with {Moving=true},pet with {Fire=true,Charges=2,Trance=0}).Count()==0,
+            "no splash around bystanders or ruby hardcast on move");
+        Check(Summoner.PetSplash(25838,90) && Summoner.PetSplash(25807,45) &&
+            !Summoner.PetSplash(25805,30) && Summoner.Splash(7429),"pet impact table");
         var mch=new Machinist();
         var charged=new MachinistResources(50,50,false,false,false,false,false,false,0,true,true,true);
         var window=pt with {GcdLeft=2,Boss=true};
@@ -314,7 +366,7 @@ internal static class EurekaRotationChecks
                 (!ban || !x.Ability) && actions.GetRow(x.Id).ClassJobLevel<=l && actions.GetRow(x.Id).CastType!=3),"MCH level/shape");
             Check(list.Any(x=>x.Id is 2890 or 36980)==(!ban && l>=50 && (boss || d==4)),"ricochet");
         }
-        Console.WriteLine($"Built-in BLM and MCH checks: {checks} passed");
+        Console.WriteLine($"Built-in BLM, MCH, WAR and SMN checks: {checks} passed");
         return checks;
     }
 }

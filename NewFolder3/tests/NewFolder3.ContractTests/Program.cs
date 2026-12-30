@@ -51,6 +51,7 @@ internal static class Program
         passed += Run("party-entry-late-confirmation", TestPartyEntryGuard);
         passed += Run("party-roles-and-rescue", TestRescueRoles);
         passed += Run("party-boss-ready", TestPartyBoss);
+        passed += Run("party-roles-and-pull", TestPartyRoles);
         passed += Run("party-late-loader-and-loss", TestPartyArrival);
         passed += Run("party-overflow", TestPartyRelief);
         passed += Run("party-local-save", TestPartySave);
@@ -140,6 +141,44 @@ internal static class Program
         test();
         Console.WriteLine($"  ok  {name}");
         return 1;
+    }
+
+    private static void TestPartyRoles()
+    {
+        var policy = new PartyPolicy(7, 1, 0, 0, 61, 7, true);
+        var tank = PartyRoles.Resolve(policy, 7, 4, 4, 4);
+        Assert(tank.Caller == 1 && tank.Tank == 2 && tank.Opener == 2, "captain/caller and tank independent");
+        Assert(tank.Orbit(2) && !tank.Orbit(1) && !tank.Orbit(0), "tank owns spin");
+        Assert(tank.Scout(2, false) && !tank.Scout(2, true) && !tank.Scout(1, false), "split then follow");
+        var low = PartyRoles.Resolve(policy, 7, 2, 0, 0);
+        Assert(low.Tank == -1 && low.Opener == 0 && low.Orbit(1) && low.Orbit(2) &&
+            low.Scout(1, true), "no stance and no ranged action");
+        var ten = PartyRoles.Resolve(policy, 7, 2, 2, 0);
+        Assert(ten.Opener == 1 && ten.Scout(1, true) && ten.Caller == 0, "stance without ranged pull");
+        Assert(PartyRoles.Resolve(policy, 3, 4, 4, 4).Opener == 1, "dead tank fallback");
+        var multiple = PartyRoles.Resolve(policy, 15, 14, 14, 14);
+        Assert(multiple.Tank == 1 && multiple.Orbit(1) && !multiple.Orbit(2), "one stable spinner even with multiple tanks");
+        var gate = new PartyPullGate();
+        Assert(gate.Wait(0, 2, false, false, 0) && !gate.Wait(2, 2, false, false, 50), "opener pulls first");
+        Assert(gate.Wait(0, 2, true, true, 100) && gate.Wait(0, 2, true, false, 700) &&
+            gate.Wait(0, 2, true, true, 900) && gate.Wait(0, 2, true, true, 1699) &&
+            !gate.Wait(0, 2, true, true, 1700) && !gate.Wait(0, 2, true, false, 1800), "stable target then latch");
+        Assert(gate.Wait(0, 1, true, false, 2000) && !gate.Wait(0, 1, true, false, 6000) &&
+            gate.Wait(0, 1, false, false, 7000), "new lead, bounded wait, reset after fight");
+        foreach (uint job in new uint[] { 21, 25, 27 })
+        foreach (uint dungeon in new uint[] { 1, 2 })
+        {
+            var facts = new ContinueExplorationFacts(true, false, true, true, false, true, 1, job,
+                dungeon, dungeon, 10, 1, 10, true);
+            Assert(!ContinueExplorationPolicy.TryAttach(facts, out _, out _) &&
+                ContinueExplorationPolicy.TryAttach(facts, out _, out _, party: true), "only party expands job support");
+        }
+        Assert(!PartyCooperation.CanRaise(27, 11, 10000) && !PartyCooperation.CanRaise(27, 12, 2399) &&
+            !PartyCooperation.CanRaise(25, 100, 10000) && PartyCooperation.CanRaise(27, 12, 2400), "resurrection eligibility");
+        Assert(PartyCooperation.RaiseSeat(10, 2399) == -1 && PartyCooperation.RaiseSeat(10, 2400) == 1 &&
+            PartyCooperation.RaiseSeat(10, 6399) == 1 && PartyCooperation.RaiseSeat(10, 6400) == 3 &&
+            PartyCooperation.RaiseSeat(10, 10400) == -1 && PartyCooperation.RaiseSeat(0, 2400) == -1,
+            "summoner turns must expire into normal rescue");
     }
 
     private static void TestRescueRoles()

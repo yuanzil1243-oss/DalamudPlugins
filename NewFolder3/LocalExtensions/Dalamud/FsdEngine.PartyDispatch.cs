@@ -235,7 +235,7 @@ internal partial class FsdEngine
         if (share) { SharePartyAssignment(); return; }
         if (!start || !PartyStillMatches()) return;
         int floor = first;
-        if (facts.InDuty && !ContinueExplorationPolicy.TryAttach(facts, out floor, out partyNote)) return;
+        if (facts.InDuty && !ContinueExplorationPolicy.TryAttach(facts, out floor, out partyNote, party: true)) return;
         var height = new PartyHeight(partyHeightMode, partyHeightMode == PartyHeightMode.Fixed
             ? (int)MathF.Round(partyHeightFixed * 10) : 0);
         var order = new PartyOrder(PartyNow, dungeon, floor, last, facts.InDuty ? 2 : useExisting ? 1 : 0, partySettings, height, partyDig);
@@ -291,9 +291,9 @@ internal partial class FsdEngine
         { partyNote = "請確認已離開其他副本，並選擇有效的新建樓層或既有存檔。"; dispatch = null; return; }
         if (facts.Transitioning || !facts.PlayerAlive || facts.Character != partySeats[task.Self].Id ||
             facts.Job == 0 || facts.InDuty != task.Attach ||
-            task.Attach && (!ContinueExplorationPolicy.TryAttach(facts, out int group, out error) ||
+            task.Attach && (!ContinueExplorationPolicy.TryAttach(facts, out int group, out error, party: true) ||
                 group != task.Group || facts.DungeonId != o.Dungeon) ||
-            o.Dungeon is 1 or 2 && facts.Job is not (23 or 31 or 38) ||
+            o.Dungeon is 1 or 2 && facts.Job is not (23 or 31 or 38) && !PartyRoles.ExtraJob(facts.Job) ||
             !FarmingPlan.TryCreate(FarmingMode.DeepProgression, SaveUse.Create, 1, 1, false, false,
                 true, true, false, out var template, out error, o.Dungeon))
         { partyNote = error.Length > 0 ? error : "請核對職業、角色存活、地宮與樓層。"; dispatch = null; return; }

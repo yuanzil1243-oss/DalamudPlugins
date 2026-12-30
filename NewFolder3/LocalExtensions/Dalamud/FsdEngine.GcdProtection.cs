@@ -23,7 +23,7 @@ internal partial class FsdEngine
         {
             bool optionalHold = false;
             SuspendOptionalGcdProtection(ref optionalHold);
-            if (optionalHold)
+            if (optionalHold || Runtime.PartyScenario.Current?.HoldOutput == true)
             {
                 _gcdWatchdog.Reset();
                 gcdTriggerConfirmation?.Reset();
@@ -57,7 +57,10 @@ internal partial class FsdEngine
             var gcd = manager == null ? null : manager->GetRecastGroupDetail(57);
             bool gcdKnown = gcd != null && float.IsFinite(gcd->Elapsed) && float.IsFinite(gcd->Total);
             bool gcdActive = gcdKnown && gcd->IsActive && gcd->Total - gcd->Elapsed > 0.05f;
-            uint action = GcdRecoveryActions.ForJob(job), adjusted = 0;
+            uint action = job == 21 && Runtime.PartyScenario.Current is { NormalTank: true } tank
+                ? tank.RangedTank ? 46u : 0u
+                : GcdRecoveryActions.ForJob(job);
+            uint adjusted = 0;
             uint? actionStatus = null, rangeStatus = null;
             int? actionRange = null, mainGroup = null, additionalGroup = null;
             bool track = false;

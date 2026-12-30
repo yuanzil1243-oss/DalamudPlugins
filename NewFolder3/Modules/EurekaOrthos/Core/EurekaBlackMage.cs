@@ -6,7 +6,7 @@ public readonly record struct BlackMageResources(int Fire, int Ice, int Hearts, 
 public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
 {
     public uint Job => 25;
-    public bool Supports(int level) => level is >= 81 and <= 100;
+    public bool Supports(int level) => level is >= 1 and <= 100;
 
     public const uint Manaward = 157, Addle = 7560;
     public const uint LeyLines = 3573, Transpose = 149, Manafont = 158, Swiftcast = 7561, Triplecast = 7421;
@@ -14,9 +14,89 @@ public sealed class EurekaBlackMage : IEurekaJobRotation<BlackMageResources>
         Thunder3 = 153, Thunder4 = 7420, Xenoglossy = 16507, Foul = 7422, UmbralSoul = 16506,
         Paradox = 25797, Amplifier = 25796, Freeze = 159, Flare = 162;
 
+    private static IEnumerable<EurekaSpell> Synced(EurekaCombatFrame f, BlackMageResources g)
+    {
+        int l = f.Level;
+        bool abilities = !f.AbilitySealed;
+        if (!f.HasTarget)
+        {
+            if (!f.InCombat && f.IdleRecovery && !f.Boss)
+            {
+                if (l >= 4 && abilities && g.Fire > 0) yield return new(Transpose,EurekaAim.Self,true);
+                if (l >= 35 && g.Ice > 0 && (g.Ice < 3 || f.Mp < f.MaxMp || l >= 58 && g.Hearts < 3))
+                    yield return new(UmbralSoul,EurekaAim.Self);
+            }
+            yield break;
+        }
+        if (abilities && f.InCombat && f.GcdLeft >= .75f && f.Weaves < 2)
+        {
+            if (l >= 30 && (f.IncomingImpact || f.PlayerHp < .65f)) yield return new(Manaward,EurekaAim.Self,true);
+            if (l >= 8 && f.ThreatFromTarget) yield return new(Addle,Ability:true);
+            if (l >= 52 && f.Boss && !f.Moving) yield return new(LeyLines,EurekaAim.Self,true);
+        }
+        if (l >= 6 && g.Thunderhead && f.DotSeconds <= 3 && f.RecentGcd is not (144 or 153) &&
+            (f.Boss || f.TargetSeconds >= 9 || f.TargetSeconds == null && f.HpRatio >= .90f))
+            yield return new(l >= 45 ? Thunder3 : 144u,InstantOnly:true);
+        if (l >= 35 && g.Firestarter && (g.Ice == 0 || f.Mp >= f.MaxMp * .8f))
+            yield return new(Fire3,InstantOnly:true);
+        if (l >= 80 && g.Polyglot > 0) yield return new(Xenoglossy);
+        if (l >= 70 && l < 80 && f.Boss && g.Polyglot > 0 && (!f.Moving || g.Instant)) yield return new(Foul);
+        if (f.Moving && !g.Instant)
+        {
+            if (abilities && l >= 66) yield return new(Triplecast,EurekaAim.Self,true);
+            if (abilities && l >= 18) yield return new(Swiftcast,EurekaAim.Self,true);
+            if (l >= 15 && f.Mp >= 2400) yield return new(156);
+            if (abilities && g.Fire > 0 && l >= 4 && f.Mp < 1600) yield return new(Transpose,EurekaAim.Self,true);
+            yield break;
+        }
+        if (l == 1) { yield return new(142); yield break; }
+        if (g.Fire > 0)
+        {
+            int cost = g.Hearts > 0 ? 800 : 1600;
+            if (f.Mp >= cost + (l >= 72 ? 800 : 0))
+            {
+                yield return new(l >= 60 ? Fire4 : 141u);
+                yield break;
+            }
+            if (l >= 72 && f.Mp >= 800)
+            {
+                yield return new(Despair);
+                yield break;
+            }
+            if (abilities && l >= 30 && f.Mp < cost) yield return new(Manafont,EurekaAim.Self,true);
+            if (l >= 35) yield return new(Blizzard3);
+            if (abilities && l >= 4 && (l < 35 || g.Fire < 3)) yield return new(Transpose,EurekaAim.Self,true);
+            yield return new(142);
+        }
+        else if (g.Ice > 0)
+        {
+            if (l >= 58 && g.Hearts < 3 && f.RecentGcd != Blizzard4) yield return new(Blizzard4);
+            if (f.Mp < f.MaxMp * .80f && f.RecentGcd != Blizzard4)
+            {
+                if (l >= 35 && g.Instant) yield return new(Blizzard3);
+                yield return new(142);
+            }
+            if (l >= 35) yield return new(Fire3);
+            if (l < 35 && abilities && l >= 4 && f.Mp >= f.MaxMp * .8f) yield return new(Transpose,EurekaAim.Self,true);
+            yield return new(141);
+            yield return new(142);
+        }
+        else
+        {
+            if (f.Mp >= 4000) yield return new(l >= 35 ? Fire3 : 141u);
+            if (l >= 35) yield return new(Blizzard3);
+            yield return new(142);
+        }
+    }
+
     public IEnumerable<EurekaSpell> Choose(EurekaCombatFrame f, BlackMageResources g)
     {
         if (!Supports(f.Level) || f.MaxMp <= 0) yield break;
+        if (f.Level < 81)
+        {
+            foreach (var action in Synced(f,g)) yield return action;
+            yield break;
+        }
         bool paradox = f.Level >= 90 && g.Paradox;
         bool area = f.AllowArea && !f.Boss && f.InCombat;
         bool justUsedFireParadox = f.RecentGcd == Paradox && !f.LastParadoxInIce;

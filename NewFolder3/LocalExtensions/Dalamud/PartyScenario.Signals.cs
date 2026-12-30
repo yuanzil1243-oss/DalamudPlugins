@@ -56,7 +56,12 @@ internal sealed partial class PartyScenario
     {
         if (Service.Condition[ConditionFlag.InCombat]) return false;
         if (Rescuing || Held || Floor == 0 || context?.Duty.IsBossFloor != true) return true;
-        if (bossGate.Announce(self, Environment.TickCount64, SendBoss)) return false;
+        if (bossGate.Announce(self, Environment.TickCount64, SendBoss))
+        {
+            if (!WaitForPull) return false;
+            State = context.StatusLine = "等待開怪並建立仇恨";
+            return true;
+        }
         State = context.StatusLine = "等待隊員完成 Boss 戰前準備";
         return true;
     }
@@ -84,7 +89,7 @@ internal sealed partial class PartyScenario
         }
         if (fields[2] == "RAISE" && fields.Length == 5 && int.TryParse(fields[4], out int victim) &&
             (uint)victim < seats.Length && (previousDead & 1 << victim) != 0 && (liveMask & 1 << sender) != 0)
-        { nextRescue = now + 9000; return; }
+        { nextRescue = Math.Max(nextRescue, now + 9000); return; }
         if (fields.Length != 8 || context.Duty.IsBossFloor ||
             !int.TryParse(fields[4], out int seq) || !uint.TryParse(fields[5], out uint slot) ||
             !int.TryParse(fields[6], out int recipient) || !long.TryParse(fields[7], out long at) ||

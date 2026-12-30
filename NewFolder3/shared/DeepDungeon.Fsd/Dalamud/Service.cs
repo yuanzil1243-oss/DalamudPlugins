@@ -9,6 +9,7 @@ namespace DeepDungeon.Fsd.Dalamud;
 internal sealed class Service
 {
 #if NEWFOLDER3_U_MODULE
+    [PluginService] internal static IBuddyList Buddies { get; private set; } = null!;
     [PluginService] internal static IJobGauges JobGauges { get; private set; } = null!;
 #endif
     internal const uint ActionStatus_Ready = 0;

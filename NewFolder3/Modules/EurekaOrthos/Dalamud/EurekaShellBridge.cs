@@ -23,7 +23,8 @@ internal sealed class EurekaShellBridge(FarmingPlan plan) : IExtensionDungeonAtt
     private static string? ValidateStart() => !EurekaRuntime.Enabled ? "U宫模块尚未就绪，请稍后再试。"
         : Service.LocalPlayer is not { IsDead: false } || Service.PlayerState.ContentId == 0 || Service.LocalPlayer.ClassJob.RowId == 0
             ? "等待角色存活且资料载入完成。"
-        : Service.LocalPlayer.ClassJob.Value.Role is not (3 or 4 or 5) ? "当前U宫模块需要远程职业。"
+        : Service.LocalPlayer.ClassJob.Value.Role is not (3 or 4 or 5) &&
+          !(PartyScenario.Current != null && Service.LocalPlayer.ClassJob.RowId == 21) ? "当前U宫模块需要远程职业，组队可使用战士。"
         : Service.PartyList.Length > 1 && PartyScenario.Current == null ? "请通过组队协作启动 U 宫多人任务。" : null;
 
     public bool Validate(RunContext context, out string error)

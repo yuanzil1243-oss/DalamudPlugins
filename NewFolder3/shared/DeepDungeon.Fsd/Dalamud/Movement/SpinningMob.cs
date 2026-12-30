@@ -160,6 +160,7 @@ namespace DeepDungeon.Fsd.Dalamud.Movement
         {
             if (_isActive || !Start(target)) return false;
             _updateOwner = owner;
+            if (SharedOrbit) _spinSign = 1f;
             return true;
         }
 
@@ -358,8 +359,13 @@ namespace DeepDungeon.Fsd.Dalamud.Movement
             }));
         }
 
-        private static float ChooseSpinSign(Vector2 radial, float targetRotation)
+        // Only automatic, tankless party runs need a common direction.
+        private bool SharedOrbit => _updateOwner is SpinBossMovementStrategy &&
+            Runtime.PartyScenario.Current?.CommonOrbit == true;
+
+        private float ChooseSpinSign(Vector2 radial, float targetRotation)
         {
+            if (SharedOrbit) return 1f;
             if (radial.LengthSquared() <= CenterEscapeThreshold * CenterEscapeThreshold)
                 return 1f;
 

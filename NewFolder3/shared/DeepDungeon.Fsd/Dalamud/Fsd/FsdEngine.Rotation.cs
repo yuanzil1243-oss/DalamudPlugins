@@ -46,6 +46,7 @@ internal partial class FsdEngine
         if (!inCombat && _currentDeepDungeonState.FloorKind == DeepDungeonFloorKind.Boss &&
             _ddHost?.FloorController.ReadyForBossPull(_currentDeepDungeonState.DungeonId, _currentDeepDungeonState.Floor) != true)
             hintSuppression = true;
+        hintSuppression |= Runtime.PartyScenario.Current?.HoldOutput == true;
         RestrictOptionalRotation(ref hintSuppression);
         _rotationControl.Update(IsRunActive && Runtime.PartyScenario.Current?.Held != true, mode, _currentDeepDungeonState,
             inCombat, EffectiveRotation, hintSuppression,

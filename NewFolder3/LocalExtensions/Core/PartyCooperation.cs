@@ -57,6 +57,18 @@ public static class PartyCooperation
     public static bool PhoenixStalled(long started, long now, bool failed) =>
         failed || now - started >= 12000;
 
+    public static bool CanRaise(uint job, int level, uint mp) => job == 27 && level >= 12 && mp >= 2400;
+
+    // A bounded turn per summoner, in roster order. Do not start another round
+    // until the casualty set changes. An unusable spell must not starve the altar.
+    public static int RaiseSeat(int candidates, long elapsed)
+    {
+        if (elapsed < 2400) return -1;
+        long turn = (elapsed - 2400) / 4000;
+        while (candidates != 0 && turn-- > 0) candidates &= candidates - 1;
+        return First(candidates);
+    }
+
     public static int RescueSeat(int helpers, long elapsed, bool altar)
     {
         if (helpers == 0 || elapsed < 2400) return -1;

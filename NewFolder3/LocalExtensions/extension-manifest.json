@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "upstreamVersion": "0.7.55.25",
   "upstreamCommit": "0784c86668e547380baac8d37adc547369dab3ac",
-  "localRevision": 30,
+  "localRevision": 31,
   "versionRule": "upstream fourth component * 100 + local revision (01..99)",
-  "localVersion": "0.7.55.2530",
+  "localVersion": "0.7.55.2531",
   "features": [
+    "four-dungeon-potion-live-shop-rows",
     "four-dungeon-potion-shop-retry-and-window-cleanup",
     "pilgrims-traverse-kama-flank-and-hoard-suspension",
     "party-warrior-opener-cover-orbit-and-summoner-rescue",

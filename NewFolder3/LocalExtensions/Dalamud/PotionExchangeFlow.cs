@@ -285,12 +285,12 @@ internal sealed class PotionExchangeFlow : IDisposable
         if (step == Step.Shop && window == Store)
         {
             if (!OwnsTarget()) { guard.ClearSample(); return false; }
-            var row = Inspect(addon, recipe, batches, catalog);
+            var row = Inspect(addon, recipe, batches, catalog, count, currency);
             if (row != lastRow)
             {
                 lastRow = row;
                 ctx.RecordDiagnostic?.Invoke("potion-exchange-row", new { recipe.Dungeon, guard.Reopens, row,
-                    expectedIndex = catalog.Index, recipe.Potion, recipe.Shard, batches, values = addon->AtkValuesCount });
+                    sheetIndex = catalog.Index, recipe.Potion, recipe.Shard, batches, values = addon->AtkValuesCount });
             }
             if (!guard.Observe((nint)addon, addon->Id, row, now)) return false;
             if (!ValidSheet(recipe)) return Close(ctx, now, "shop-changed");

@@ -117,7 +117,7 @@ internal static unsafe class PotionExchangeUi
         return index == Array.LastIndexOf(labels, "取消") ? index : -1;
     }
 
-    internal sealed record Catalog(int Index, uint[] Products, string[] Names);
+    internal sealed record Catalog(int Index, uint[] Products);
 
     internal static Catalog? CatalogFor(PotionExchange recipe) =>
         Service.DataManager.GetExcelSheet<Lumina.Excel.Sheets.SpecialShop>()?.GetRowOrDefault(recipe.Shop) is { } shop
@@ -136,20 +136,72 @@ internal static unsafe class PotionExchangeUi
             ids.Add(id);
         }
         if (index is < 0 or >= 61) return null;
-        // Only use the value-list fallback for a contiguous, unambiguous catalog.
+        // SpecialShop order may differ from the shop window (Palace potion: 23 vs 0).
         int end = ids.FindLastIndex(id => id != 0);
         var products = ids.Take(end + 1).ToArray();
-        return new(index, products, products.Select(id => id == 0 ? "" : name(id)).ToArray());
+        if (products.Length > 61 || products.Contains(0u) || products.Distinct().Count() != products.Length ||
+            name(recipe.Potion) != recipe.PotionName || name(recipe.Shard) != recipe.ShardName) return null;
+        return new(index, products);
     }
 
     internal readonly record struct ShopRow(string Reason, int Index = -1, int Row = -1,
         uint Width = 0, uint MaterialIndex = 0, uint Cost = 0, uint Required = 0, uint Limit = 0)
     {
-        internal bool Verified => Reason is "native" or "catalog-values";
+        internal bool Verified => Reason is "native" or "live-values";
     }
 
-    internal static ShopRow Inspect(AtkUnitBase* unit, PotionExchange recipe, int batches, Catalog catalog)
+    // CN ShopExchangeItem stores columns of 122 products and 183 material slots.
+    // In this layout the legacy ItemsPerRow offset actually contains the row count.
+    private const int ShopValueCount = 3325;
+    private static ShopRow InspectLive(AtkUnitBase* unit, PotionExchange recipe, int batches,
+        Catalog catalog, int bottles, int shards)
     {
+        const int ProductName = 90, Owned = 700, Yield = 822, ProductId = 1066,
+            CallbackIndex = 1310, MaterialName = 1677, MaterialOwned = 2592,
+            MaterialCost = 2775, MaterialId = 3141;
+        int Number(int index) => EntryUiReader.IntAt(unit, index) ?? -1;
+        int count = Number(3);
+        if (count != catalog.Products.Length || Number(4) != count || Number(5) != 1)
+            return new("live-layout");
+
+        // Require a complete permutation of the expected shop. A filtered or half-loaded
+        // list, or a different vendor with the same currency, must not authorize a click.
+        ulong seen = 0;
+        int row = -1;
+        for (int i = 0; i < count; ++i)
+        {
+            int id = Number(ProductId + i);
+            int sheetRow = id > 0 ? Array.IndexOf(catalog.Products, (uint)id) : -1;
+            if (sheetRow < 0) return new("live-catalog");
+            ulong bit = 1UL << sheetRow;
+            if ((seen & bit) != 0) return new("duplicate");
+            seen |= bit;
+            if (id == recipe.Potion) row = i;
+        }
+        if (row < 0) return new("product-missing");
+
+        int material = row * 3;
+        int callback = Number(CallbackIndex + row);
+        if (callback != row) return new("index-mismatch", callback, row);
+        if (Number(Yield + row) != PotionExchange.Yield ||
+            EntryUiReader.StringAt(unit, ProductName + row) != recipe.PotionName)
+            return new("live-product", callback, row);
+        if (Number(MaterialId + material) != recipe.Shard || Number(MaterialCost + material) != 1 ||
+            Number(MaterialId + material + 1) != 0 || Number(MaterialId + material + 2) != 0 ||
+            EntryUiReader.StringAt(unit, MaterialName + material) != recipe.ShardName)
+            return new("material-mismatch", callback, row);
+        if (bottles < 0 || Number(Owned + row) != bottles || Number(MaterialOwned + material) != shards)
+            return new("live-inventory", callback, row);
+        if (batches < 1 || batches > shards) return new("quantity-limit", callback, row);
+        return new("live-values", callback, row, 1, (uint)material, recipe.Shard, 1, (uint)shards);
+    }
+
+    internal static ShopRow Inspect(AtkUnitBase* unit, PotionExchange recipe, int batches, Catalog catalog,
+        int bottles, int shards)
+    {
+        // A failed live check must never fall through to legacy offsets.
+        if (unit->AtkValuesCount == ShopValueCount)
+            return InspectLive(unit, recipe, batches, catalog, bottles, shards);
         var shop = (Shop*)unit;
         uint width = shop->ItemsPerRow;
         var result = new ShopRow(width is 1 or 2 ? "product-missing" : "layout", Width: width);
@@ -170,29 +222,7 @@ internal static unsafe class PotionExchangeUi
                 result = result with { Reason = reason, Cost = cost.ItemID, Required = cost.RequiredCount };
             }
         }
-        if (result.Verified || result.Row >= 0 || unit->AtkValues == null) return result;
-
-        // An unreadable native layout is not permission to click a fixed slot.
-        // Require the live list to reproduce the entire ordered shop and shard.
-        if (catalog.Products.Length < 3 || catalog.Products.Contains(0u) ||
-            catalog.Products.Distinct().Count() != catalog.Products.Length) return result;
-        int numeric = 0, text = 0;
-        bool shard = false;
-        for (int i = 0; i < unit->AtkValuesCount; i++)
-        {
-            int? id = EntryUiReader.IntAt(unit, i);
-            string label = EntryUiReader.StringAt(unit, i);
-            shard |= id == recipe.Shard || label == recipe.ShardName;
-            if (id > 0) Advance(Array.IndexOf(catalog.Products, (uint)id.Value), ref numeric);
-            if (label.Length > 0) Advance(Array.IndexOf(catalog.Names, label), ref text);
-        }
-        return shard && (numeric == catalog.Products.Length || text == catalog.Products.Length)
-            ? new("catalog-values", catalog.Index, Width: width, Cost: recipe.Shard, Required: 1) : result;
-
-        static void Advance(int position, ref int seen)
-        {
-            if (position >= 0) seen = position == seen ? seen + 1 : -1;
-        }
+        return result;
     }
 
     internal static bool Confirm(AtkUnitBase* addon, string window, PotionExchange recipe)

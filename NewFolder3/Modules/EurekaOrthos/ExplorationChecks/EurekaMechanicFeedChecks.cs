@@ -24,7 +24,7 @@ internal static class EurekaMechanicFeedChecks
         ShopAddon shop = default;
         var unit = (AtkUnitBase*)&shop;
         var guard = new ExchangeGuard();
-        Expect(!guard.Observe(1, 1, PotionExchangeUi.Inspect(unit, r, 5, catalog), 0), "loading");
+        Expect(!guard.Observe(1, 1, PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5), 0), "loading");
         shop.ItemsPerRow = 1;
         shop.Items[8].ItemID = r.Potion;
         shop.Items[8].Index = catalog.Index;
@@ -32,7 +32,7 @@ internal static class EurekaMechanicFeedChecks
         shop.RowMaterialIndex[8] = 31;
         shop.Materials[31].ItemID = r.Shard;
         shop.Materials[31].RequiredCount = 1;
-        var row = PotionExchangeUi.Inspect(unit, r, 5, catalog);
+        var row = PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5);
         Expect(row.Verified && row.Index == catalog.Index, "native");
         Expect(!guard.Observe(1, 1, row, 500) && !guard.TrySubmit(), "one frame");
         Expect(!guard.Observe(1, 2, row, 1100) && !guard.Observe(1, 2, row, 1240), "replaced shop");
@@ -44,41 +44,96 @@ internal static class EurekaMechanicFeedChecks
         sent.Observe(1, 1, row, 0);
         Expect(sent.Observe(1, 1, row, 450) && sent.TrySubmit() && !sent.TryReopen(), "late receipt");
         shop.Materials[31].ItemID = 1;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "wrong material");
+        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "wrong material");
         shop.Materials[31].ItemID = r.Shard;
         shop.Materials[31].RequiredCount = 2;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "wrong price");
+        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "wrong price");
         shop.Materials[31].RequiredCount = 1;
         shop.Items[8].MaxQuantity = 4;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "limit");
+        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "limit");
         shop.Items[8].MaxQuantity = 5;
         shop.Items[9] = shop.Items[8];
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "duplicate");
+        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "duplicate");
         shop.Items[9] = default;
         shop.RowMaterialIndex[8] = uint.MaxValue;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "material index");
+        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "material index");
         shop.RowMaterialIndex[8] = 31;
         shop.Items[8].Index++;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "wrong callback index");
+        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "wrong callback index");
         shop.Items[8].Index--;
         shop.ItemsPerRow = 2;
         shop.RowMaterialIndex[4] = 31;
-        Expect(PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "dual product layout");
+        Expect(PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 5).Verified, "dual product layout");
 
-        // Actual item order, token and quantities from the local game data.
+        // Replay the CN Palace ordering. Exercise nonzero live rows as well for the
+        // other dungeons so neither a fixed zero nor the Excel index can pass.
         shop = default;
-        AtkValue* values = stackalloc AtkValue[catalog.Products.Length + 1];
+        shop.ItemsPerRow = (uint)catalog.Products.Length;
+        AtkValue* values = stackalloc AtkValue[3325];
+        new Span<AtkValue>(values, 3325).Clear();
         unit->AtkValues = values;
-        unit->AtkValuesCount = (ushort)(catalog.Products.Length + 1);
-        for (int i = 0; i < unit->AtkValuesCount; i++)
-            values[i] = new AtkValue { Type = AtkValueType.UInt, UInt = i == 0 ? r.Shard : catalog.Products[i - 1] };
-        var alt = PotionExchangeUi.Inspect(unit, r, 5, catalog);
-        Expect(alt.Verified && alt.Reason == "catalog-values" && alt.Index == catalog.Index, "ordered live catalog");
-        values[0].UInt = 0;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "missing token");
-        values[0].UInt = r.Shard;
-        values[catalog.Index + 1].UInt = 0;
-        Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog).Verified, "filtered catalog");
+        unit->AtkValuesCount = 3325;
+        uint[] order = r.Dungeon == 1
+            ? [20309,5673,5678,5668,5718,5723,5683,5633,15446,15448,15933,16814,16813,16815,
+               48086,48087,16166,16167,20516,20519,20515,20518,20517,20520,15986,15987,16168,16169]
+            : catalog.Products.Reverse().ToArray();
+        int live = Array.IndexOf(order, r.Potion);
+        Expect(live >= 0 && live != catalog.Index, "shop sorted independently");
+        int material = 3 * live;
+        void Number(int i, uint n) => values[i] = new AtkValue { Type = AtkValueType.UInt, UInt = n };
+        Number(3, (uint)order.Length); Number(4, (uint)order.Length); Number(5, 1);
+        for (int i = 0; i < order.Length; i++)
+        {
+            Number(1066+i, order[i]);
+            Number(1310+i, (uint)i);
+        }
+        Number(700+live, 669); Number(822+live, 20);
+        Number(2592+material, 2); Number(2775+material, 1);
+        Number(3141+material, r.Shard); Number(3142+material, 0); Number(3143+material, 0);
+        fixed (byte* potion = System.Text.Encoding.UTF8.GetBytes(r.PotionName + "\0"))
+        fixed (byte* token = System.Text.Encoding.UTF8.GetBytes(r.ShardName + "\0"))
+        {
+            values[90+live] = new AtkValue { Type = AtkValueType.String, String = potion };
+            values[1677+material] = new AtkValue { Type = AtkValueType.String, String = token };
+            PotionExchangeUi.ShopRow InspectLive() => PotionExchangeUi.Inspect(unit, r, 1, catalog, 669, 2);
+            var actual = InspectLive();
+            Expect(actual.Verified && actual.Reason == "live-values" && actual.Index == live &&
+                actual.MaterialIndex == material && actual.Limit == 2, "verified live row");
+            var liveGuard = new ExchangeGuard();
+            Expect(!liveGuard.Observe(1, 2, actual, 0), "wait for stable list");
+            foreach (var (column, bad) in new (int, uint)[] {
+                (3, 1), (4, 0), (5, 2), (1066+live, 0), (1066+(live+1)%order.Length, r.Potion),
+                (1310+live, (uint)catalog.Index), (700+live, 670), (822+live, 1),
+                (3141+material, 0), (3142+material, 5), (3143+material, 5),
+                (2592+material, 3), (2775+material, 2) })
+            {
+                var old = values[column];
+                Number(column, bad);
+                Expect(!InspectLive().Verified, $"reject incorrect shop field {column}");
+                values[column] = old;
+            }
+            values[90+live].String = token;
+            Expect(!InspectLive().Verified, "incorrect potion name");
+            values[90+live].String = potion;
+            values[1677+material].String = potion;
+            Expect(!InspectLive().Verified, "incorrect shard name");
+            values[1677+material].String = token;
+            Expect(!PotionExchangeUi.Inspect(unit, r, 3, catalog, 669, 2).Verified, "insufficient tokens");
+            Expect(liveGuard.Observe(1, 2, InspectLive(), 500) && liveGuard.TrySubmit() &&
+                !liveGuard.TrySubmit() && !liveGuard.TryReopen(), "submit exactly once");
+            Expect(DeepDungeon.Fsd.Core.PotionExchange.Received(669, 2, 1, 689, 1), "Palace receipt");
+            Number(700+live, 0); Number(2592+material, 126);
+            Expect(PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 126).Verified, "zero potions, five batches");
+            shop.ItemsPerRow = 1;
+            shop.Items[0].ItemID = r.Potion;
+            shop.Items[0].Index = catalog.Index;
+            shop.Items[0].MaxQuantity = 5;
+            shop.Materials[0].ItemID = r.Shard;
+            shop.Materials[0].RequiredCount = 1;
+            Number(2775+material, 2);
+            Expect(!PotionExchangeUi.Inspect(unit, r, 5, catalog, 0, 126).Verified,
+                "never use legacy offsets to override a rejected live price");
+        }
         string[] labels = ["道具交换", "交换正统神典石", "制作正统魔器柄", "听取说明", "取消"];
         Expect(PotionExchangeUi.VendorChoice(labels, false) == 0 &&
             PotionExchangeUi.VendorChoice(labels, true) == 4, "video: return to vendor and cancel");

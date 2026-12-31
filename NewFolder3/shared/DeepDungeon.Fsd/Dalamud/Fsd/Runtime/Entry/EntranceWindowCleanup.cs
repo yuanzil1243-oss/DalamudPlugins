@@ -17,6 +17,10 @@ internal sealed unsafe class EntranceWindowCleanup
     private long _nextRead;
     private (string Name, nint Address, ushort Id) _closing;
     private long _closeSentAt;
+    private long _cleanupSince;
+    private int _closeAttempts;
+
+    internal static bool TimedOut(long since, long now) => since != 0 && now - since >= 12000;
 
     public bool Ready(RunContext context)
     {
@@ -27,6 +31,7 @@ internal sealed unsafe class EntranceWindowCleanup
         _nextRead = now + 150;
         if (EntryUiReader.QueuePending(ContentsFinder.Instance()) || Visible("ContentsFinderConfirm") != null)
         {
+            _cleanupSince = 0;
             context.StatusLine = "已有任務申請，等待入場。";
             return false;
         }
@@ -36,6 +41,15 @@ internal sealed unsafe class EntranceWindowCleanup
             var addon = Visible(name);
             if (addon == null) continue;
             var key = (name, (nint)addon, addon->Id);
+            if (_cleanupSince == 0) _cleanupSince = now;
+            if (TimedOut(_cleanupSince, now))
+            {
+                context.RecordDiagnostic?.Invoke("entry-cleanup-timeout",
+                    new { window = name, attempts = _closeAttempts, elapsedMs = now - _cleanupSince });
+                context.StatusLine = $"視窗未關閉（{name}），已停止入場，請確認對話後再啟動。";
+                context.StatusIsError = true;
+                return false;
+            }
             if (!addon->IsAddonAndNodesReady()) return false;
             if (key == _closing && now - _closeSentAt < InteractionTiming.GetTransitionRetryMilliseconds())
                 return false;
@@ -45,6 +59,8 @@ internal sealed unsafe class EntranceWindowCleanup
                 return false;
             }
 
+            if (key != _closing) _closeAttempts = 0;
+            _closeAttempts++;
             // Use the negative response on a confirmation. Never confirm a stale delete.
             if (name == "SelectYesno")
             {
@@ -52,7 +68,10 @@ internal sealed unsafe class EntranceWindowCleanup
                 { _nextRead = now + InteractionTiming.GetTransitionRetryMilliseconds(); return false; }
             }
             else if (name is "SelectString" or "ContextIconMenu")
-                addon->FireCloseCallback();
+            {
+                if (_closeAttempts <= 2) addon->FireCloseCallback();
+                else addon->Close(true);
+            }
             else if (!addon->Close(true))
             { _nextRead = now + InteractionTiming.GetTransitionRetryMilliseconds(); return false; }
             _closing = key;

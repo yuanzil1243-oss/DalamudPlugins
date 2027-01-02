@@ -24,6 +24,9 @@ internal sealed class EncounterEventSearch(int budget) : IResearchPlanner<Encoun
     private INavigationGrid? _topology;
     private Vector2[] _resetPoints = [], _contactPoints = [];
 
+    // Only the prefix up to the first rock is executable without a fresh status receipt.
+    internal double? RockStop { get; private set; }
+    private Vector2? _preferredRock;
     public int Evaluations { get; private set; }
     public double LastCost { get; private set; }
     public TreeDiagnostics? SearchDiagnostics { get; private set; }
@@ -36,6 +39,18 @@ internal sealed class EncounterEventSearch(int budget) : IResearchPlanner<Encoun
         var diagnostics = SearchDiagnostics = new TreeDiagnostics();
         Evaluations = 0;
         PreparePoints(q.Grid!, residence);
+        RockStop = null;
+        if (q.Snapshot is { Territory: 1285, BossOID: 0x4872 } &&
+            residence is { StatusId: 567, StatusPresent: true, RequiresImmunityAt: { } wind } &&
+            wind > q.Now && (residence.InitialDeadline - wind).TotalSeconds <= residence.SafetyMarginSeconds &&
+            q.Displacement == null && q.Snapshot.Knockbacks.Length == 1 &&
+            TryRockReset(model, residence, wind, out var reset))
+        {
+            diagnostics.Exit = "pt50-rock-reset";
+            LastCost = reset.Assessment!.Value.Display;
+            return reset;
+        }
+        _preferredRock = null;
 
         var start = problem.CreateState();
         var best = new ControlPlan([Vector2.Zero], [problem.End], problem.Evaluate([Vector2.Zero], [problem.End]));
@@ -92,6 +107,64 @@ internal sealed class EncounterEventSearch(int budget) : IResearchPlanner<Encoun
             diagnostics.Exit = best.Assessment.Value is { GeometryFailures: 0, Failures: 0, RecoveryPending: false, StackDistance: 0 }
                 ? "event-complete" : "event-no-feasible-route";
         return best;
+    }
+
+    // A chase can end between two event boundaries. The general beam may then
+    // discard every rock -> wait -> sand -> rock path before reaching the wind.
+    // Check a small set of these paths explicitly, including the complete return.
+    private bool TryRockReset(EncounterForwardProblem model, EncounterResidenceHazard sand,
+        DateTime wind, out ControlPlan plan)
+    {
+        plan = default;
+        var q = model.Request;
+        double launch = model.StartTime + (wind - q.Now).TotalSeconds;
+        double deadline = model.StartTime + (sand.InitialDeadline - q.Now).TotalSeconds;
+        if (deadline <= model.StartTime || launch >= model.End) return false;
+        var speed = model.Speed;
+        var onRock = sand.UnsafeRegion.Distance(new(q.Position.X, q.Position.Y)) >= EncounterHintPlanner.HintMargin;
+        var rocks = onRock ? [q.Position] : _resetPoints
+            .OrderBy(p => Vector2.DistanceSquared(p, q.Position)).Take(6).ToArray();
+        double bestSlack = double.NegativeInfinity;
+        Vector2 chosen = default;
+        foreach (var rock in rocks)
+        {
+            model.Cancellation.ThrowIfCancellationRequested();
+            var delta = rock - q.Position;
+            var go = onRock ? Vector2.Zero : Vector2.Normalize(delta) * speed;
+            var arrive = model.StartTime + q.Motion.TravelSeconds(delta.Length(), q.Velocity.Length(), speed);
+            var dwell = Math.Max(.10, sand.ResetDwellSeconds - (onRock ? sand.InitialSafeContact : 0));
+            if (arrive + dwell >= deadline || !q.Terrain!.CanStandXZ(rock)) continue;
+            foreach (var edge in _contactPoints.OrderBy(p => Vector2.DistanceSquared(rock, p)).Take(5))
+            {
+                var distance = Vector2.Distance(rock, edge);
+                var travel = q.Motion.TravelSeconds(distance, 0, speed);
+                var spare = launch - sand.ImmunityGrantSeconds - travel - arrive - dwell;
+                if (spare <= .05 || !q.Terrain.CanStandXZ(edge)) continue;
+                // Leave the rock late enough for a fresh sand timer but early
+                // enough to acquire immunity even with a short input delay.
+                var depart = launch - travel - sand.ImmunityGrantSeconds - Math.Min(sand.TargetContactSlack, spare * .5);
+                var back = launch + .25;
+                if (back + travel + sand.ResetDwellSeconds > model.End) continue;
+                var enter = Vector2.Normalize(edge - rock) * speed;
+                Vector2[] moves = [go, Vector2.Zero, enter, Vector2.Zero, -enter, Vector2.Zero];
+                double[] times = [arrive, depart, depart + travel, back, back + travel, model.End];
+                ++Evaluations;
+                var score = model.Evaluate(moves, times);
+                if (score is not { GeometryFailures: 0, Failures: 0, ProjectedDeath: false,
+                    RecoveryPending: false, CompletionSlack: > 0 }) continue;
+                var slack = Math.Min(deadline - arrive - dwell, sand.SafetyMarginSeconds)
+                    + score.CompletionSlack.Value - .1 * (arrive - model.StartTime)
+                    + (rock == _preferredRock ? .15 : 0);
+                if (slack <= bestSlack) continue;
+                bestSlack = slack;
+                chosen = rock;
+                plan = new(moves, times, score);
+                RockStop = depart;
+            }
+        }
+        if (!RockStop.HasValue) return false;
+        _preferredRock = chosen;
+        return true;
     }
 
     private static WalkingControl[]? Walk(EncounterForwardProblem model, EncounterForecastState state,

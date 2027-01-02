@@ -322,7 +322,10 @@ internal sealed partial class NavigationSurface : INavSurface, IDisposable
         if (_route == null)
         { ReleaseDirect(); Diag(now, _failure ?? "planning"); return NavigationState.StuckRepathing; }
         var command = _follower.Step(_observed);
-        if ((NavigationPlanner.ArenaChanged(_routeSnapshot, snap) || _route.ReplanAtEnd && command.Kind == NavigationCommandKind.Move) &&
+        // A fresh floor cast can appear between the worker snapshot and the next step.
+        var checkFloorStep = _route.GuardFloorRetry && command.Kind == NavigationCommandKind.Move;
+        if ((checkFloorStep || NavigationPlanner.ArenaChanged(_routeSnapshot, snap) ||
+             _route.ReplanAtEnd && command.Kind == NavigationCommandKind.Move) &&
             !NavigationPlanner.CanStart(_route, _observed, command, snap, _currentTerrain, speed, ReplanInterval.TotalSeconds, _routeSnapshot))
         {
             DropRoute(); ReleaseDirect(); _nextReplan = now;

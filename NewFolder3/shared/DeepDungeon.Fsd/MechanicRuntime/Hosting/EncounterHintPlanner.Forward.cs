@@ -33,8 +33,61 @@ public sealed partial class EncounterHintPlanner
         return false;
     }
 
+    private DateTime _floorMoveSince, _lastFloorSample;
+    private Vector2 _floorMoveStart;
+
+    // An exhausted local segment can score as a perfectly safe stationary tail,
+    // even when its endpoint is nowhere near the chest or passage.
+    private bool RefreshFloorTravel(EncounterRouteRequest q, EncounterRoute? prior)
+    {
+        if (prior is not { EncounterId: 0, Timed: true, Kind: EncounterRouteKind.Ready, Points.Length: > 1 } ||
+            q.Observation is not { MovementLocked: false, ForcedMovement: false } observed ||
+            EncounterScoring.GoalDistance(q, q.Position) <= 0)
+        {
+            _floorMoveSince = default;
+            return false;
+        }
+        var follower = q.Follower is { } current && ReferenceEquals(current.Plan, prior)
+            ? current.CopyForPrediction() : new NavigationFollower();
+        if (follower.Plan == null)
+            follower.AdoptForPrediction(prior, ReferenceEquals(q.Continuation, prior) ? q.ContinuationIndex : 0);
+        var command = follower.Step(observed);
+        if (command.Kind != NavigationCommandKind.Move)
+        {
+            _floorMoveSince = default;
+            // A timed wait, status receipt or displacement handoff is not a stall.
+            return command.Kind == NavigationCommandKind.Complete;
+        }
+        if (_floorMoveSince == default || q.Now <= _lastFloorSample ||
+            (q.Now - _lastFloorSample).TotalSeconds > .5 ||
+            Vector2.DistanceSquared(q.Position, _floorMoveStart) >= .04f)
+        {
+            _floorMoveSince = q.Now;
+            _floorMoveStart = q.Position;
+        }
+        _lastFloorSample = q.Now;
+        if ((q.Now - _floorMoveSince).TotalSeconds < 1) return false;
+        _floorMoveSince = default;
+        return true;
+    }
+
+    private static EncounterRouteRequest ProtectFloorRetry(EncounterRouteRequest q)
+    {
+        // Keep every original impact check. When retrying travel from safety,
+        // avoid crossing a pending telegraph even if we could beat its cast.
+        // Do not fence in someone who is already escaping an overlapping attack.
+        var zones = q.Snapshot.Hazards;
+        if (zones.Any(h => EncounterHazardRules.Clearance(h, q.Position) < 0)) return q;
+        var pending = zones.Where(h => h.Kind == EncounterHazardKind.Impact &&
+            h.Activation != DateTime.MaxValue && h.Activation > q.Now)
+            .Select(h => h with { Kind = EncounterHazardKind.Persistent, Activation = q.Now,
+                ExpiresAt = h.Activation.AddSeconds(ImpactLeadSeconds) }).ToArray();
+        return pending.Length == 0 ? q : q with { Snapshot = q.Snapshot with { Hazards = [..zones, ..pending] } };
+    }
+
     private void ResetForward()
     {
+        _floorMoveSince = default;
         _forwardSearch = null;
         _deliveredRoute = null;
         _plannedGoal = null;
@@ -54,6 +107,23 @@ public sealed partial class EncounterHintPlanner
         var history = EncounterSimulation.NeedsHistory(request.Snapshot);
         Solver = _method == EncounterPlannerMethod.Auto ? history ? "forward" : "sipp" : _method.ToString().ToLowerInvariant();
         request = request with { IntervalTiming = Solver == "sipp" };
+        var prior = request.Continuation ?? _deliveredRoute;
+        var guardRetry = false;
+        if (Solver == "sipp" && request.Snapshot is { UsesDutyTerrain: true, EncounterId: 0, BossOID: 0 } &&
+            request.Region == null && request.Snapshot.PositionGoal == null && request.Displacement == null &&
+            request.Snapshot.Knockbacks.Length == 0)
+        {
+            if (RefreshFloorTravel(request, prior))
+            {
+                // Invalidate both sources. Only the constrained search may emit a new move.
+                _deliveredRoute = null;
+                request = request with { Continuation = null, ContinuationIndex = 0 };
+                guardRetry = true;
+            }
+            else guardRetry = prior?.GuardFloorRetry == true;
+            if (guardRetry) request = ProtectFloorRetry(request);
+        }
+        else _floorMoveSince = default;
         var problem = new EncounterForwardProblem(request, start, _routeHorizon, token);
         _routeHorizon = _planningHorizon = problem.End - start;
 
@@ -82,6 +152,14 @@ public sealed partial class EncounterHintPlanner
             SearchExtensions = diagnostics?.Extensions ?? 0;
             SearchExit = diagnostics?.Exit;
             var assessment = controls.Assessment ?? problem.Evaluate(controls.Velocities, controls.Ends);
+            if (_forwardSearch is EncounterEventSearch { RockStop: { } stop })
+            {
+                // The simulation validated immunity and the final return. Do not execute
+                // the departure on a timer. A new snapshot must confirm 567 has cleared.
+                var rockRoute = FromControls(controls);
+                var points = rockRoute.Points.TakeWhile(p => p.Seconds <= stop - start + 1e-6).ToArray();
+                return Finish(rockRoute with { Points = points, Complete = false, AllowCorrection = false }, "rock-reset");
+            }
             if (continuation is { } forwardTail && forwardTail.CompareTo(assessment) <= 0 && forwardTail.CompareTo(hold) <= 0)
                 return Retain(previous!, forwardTail);
             if (assessment.CompareTo(hold) > 0) return Finish(Hold(), "search-hold");
@@ -176,6 +254,7 @@ public sealed partial class EncounterHintPlanner
                 PredictedHits = assessment.Failures,
                 Exposure = (float)assessment.Exposure,
                 IntervalTiming = request.IntervalTiming,
+                GuardFloorRetry = guardRetry,
                 Complete = route.Complete && !assessment.RecoveryPending && !assessment.PositionGoalPending &&
                     (request.Snapshot.PositionGoal is not { RequiresStatusReceipt: true } || receiptStop >= 0),
                 ReceiptGoal = receiptStop >= 0 ? request.Snapshot.PositionGoal : null,

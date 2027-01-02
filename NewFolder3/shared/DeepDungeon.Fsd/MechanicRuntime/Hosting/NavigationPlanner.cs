@@ -356,8 +356,21 @@ public sealed class NavigationPlanner
         if (duration <= 0) return true;
         var end = from + delta * (float)(duration * speed / distance);
         if (!EncounterGeometry.GeometryLegal(encounter, from, end)) return false;
+        // Recheck the swept input against casts received after the worker snapshot.
+        // Existing exposure belongs to the ordinary escape planner, not this travel guard.
+        var guardEntry = route.GuardFloorRetry && encounter is { UsesDutyTerrain: true, EncounterId: 0, BossOID: 0 };
+        if (guardEntry)
+            foreach (var zone in encounter.Hazards.AsSpan())
+                if (EncounterHazardRules.Clearance(zone, observation.Position) < 0) { guardEntry = false; break; }
         foreach (var hazard in encounter.Hazards.AsSpan())
         {
+            if (guardEntry && hazard.Kind == EncounterHazardKind.Impact && hazard.Activation >= observation.At &&
+                hazard.Activation != DateTime.MaxValue)
+            {
+                var preview = hazard with { Kind = EncounterHazardKind.Persistent, Activation = observation.At };
+                if (CheckHazard(preview, observation.Position, end, 0, duration, observation.At)
+                    is not { GeometryValid: true, Hits: 0 }) return false;
+            }
             var actual = CheckHazard(hazard, from, end, 0, duration, observation.At, allowTerrainEscape: !command.Correction.HasValue);
             if (!actual.GeometryValid) return false;
             if (actual.Hits == 0) continue;

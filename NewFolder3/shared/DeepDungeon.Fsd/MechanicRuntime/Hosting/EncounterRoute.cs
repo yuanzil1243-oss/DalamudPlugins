@@ -31,6 +31,7 @@ public sealed record EncounterRoute(ulong EncounterId, DateTime OriginUtc,
     public bool AllowCorrection { get; init; } = true;
     public bool Complete { get; init; } = true;
     public bool ReplanAtEnd { get; init; }
+    public bool GuardFloorRetry { get; internal init; }
     internal PositionGoal? ReceiptGoal { get; init; }
     internal int ReceiptStop { get; init; } = -1;
     internal DeepDungeon.MechanicPlanning.PlanScore? Assessment { get; init; }

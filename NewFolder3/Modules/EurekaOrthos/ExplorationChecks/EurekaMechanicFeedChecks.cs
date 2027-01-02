@@ -273,6 +273,83 @@ internal static class EurekaMechanicFeedChecks
         }, CancellationToken.None);
         Check(plan is { Kind: EncounterRouteKind.Ready, PredictedHits: 0 } && plan.Points.Length > 1,
             $"PT86 escape available ({plan.Reason}/{plan.PredictedHits})");
+        CheckFloorRetry();
+        // PT46, 2027-01-02. A completed local route was reused for 1,360 frames.
+        void CheckFloorRetry()
+        {
+            Vector2 here = new(258.45676f, -216.12688f);
+            var corridor = kamaStart with { Territory = 1285, ArenaCenter = new(255, -210), Hints = null,
+                Hazards = [new(new SDCircle(new(286, -216), 5), default, EncounterHazardKind.Persistent)] };
+            var old = new EncounterRoute(0, at.AddSeconds(-6), EncounterRouteKind.Ready,
+                [new(new(280.44f,-216.33f), 0), new(here, 2.9)], 0, 0, 9000, "auto-sipp-search-segment-pull");
+            var request46 = new EncounterRouteRequest(corridor, at, 1, here, new(191.51f,-209.51f), 2, 6, default)
+            {
+                Observation = new NavigationObservation(here, Vector2.Zero, at, NavigationMotion.Instant),
+                Continuation = old, ContinuationIndex = 1,
+                IntervalBudget = new(9000, TimeSpan.FromSeconds(3))
+            };
+            var planner46 = new EncounterHintPlanner();
+            var resumed = planner46.Plan(request46, CancellationToken.None);
+            Console.WriteLine($"PT46 {resumed.Reason} {resumed.Points.Length} {resumed.Points.LastOrDefault().Position}");
+            Check(resumed.OriginUtc == at && !resumed.ProjectedDeath && resumed.PredictedHits == 0 &&
+                resumed.Points.Any(p => p.Position.X < here.X - 1), "PT46 resume towards distant chest");
+            var sudden = new EncounterHazard(new SDCircle(new(here.X - 4, here.Y), 3),
+                at.AddSeconds(2), EncounterHazardKind.Impact);
+            var step = new NavigationCommand(NavigationCommandKind.Move, here - new Vector2(5,0));
+            Check(resumed.GuardFloorRetry && !NavigationPlanner.CanStart(resumed, request46.Observation!.Value,
+                step, corridor with { Hazards = [sudden] }, null, 6, .1, corridor),
+                "PT46 stop before a new telegraph covering the next step");
+            Check(NavigationPlanner.CanStart(resumed, request46.Observation!.Value, step, corridor, null, 6, .1, corridor),
+                "PT46 a distant rear hazard should not block forward travel");
+            var overFeet = new EncounterHazard(new SDCircle(new(here.X,here.Y), 3),at.AddSeconds(2), EncounterHazardKind.Impact);
+            var escape = new EncounterHintPlanner().Plan(request46 with
+                { Snapshot = corridor with { Hazards = [overFeet] } }, CancellationToken.None);
+            Check(escape.Kind == EncounterRouteKind.Ready && escape.PredictedHits == 0 &&
+                escape.Points.Any(p => Vector2.Distance(here,p.Position) >= 3.6f),
+                "PT46 do not trap a player who must escape");
+            var wall = new EncounterHazard(new SDCircle(new(here.X - 4, here.Y), 3),
+                at.AddSeconds(8), EncounterHazardKind.Impact);
+            var blocked = new EncounterHintPlanner().Plan(request46 with { Snapshot = corridor with { Hazards = [wall] } }, CancellationToken.None);
+            Check(blocked.Kind == EncounterRouteKind.Ready && blocked.PredictedHits == 0, "PT46 safe wait or detour");
+            for (int i = 1; i < blocked.Points.Length; i++)
+            {
+                var a = blocked.Points[i-1];
+                var b = blocked.Points[i];
+                for (int j = 0; j <= 100 && a.Seconds + (b.Seconds-a.Seconds)*j/100 <= 8; ++j)
+                {
+                    var point = Vector2.Lerp(a.Position,b.Position,j/100f);
+                    if (wall.Shape.Distance(new(point.X,point.Y)) < EncounterHintPlanner.HintMargin - .001f)
+                        throw new Exception("PT46 retry crossed a pending AOE");
+                }
+            }
+            // A telegraphed donut completely encloses the player. No direct
+            // restart through the ring, even if its impact is several seconds away.
+            var ring = new EncounterHazard(new SDDonut(new(here.X, here.Y), 2, 9),
+                at.AddSeconds(5), EncounterHazardKind.Impact);
+            var enclosed = new EncounterHintPlanner().Plan(request46 with
+                { Snapshot = corridor with { Hazards = [ring] } }, CancellationToken.None);
+            Check(enclosed.PredictedHits == 0 && enclosed.Points.All(p => p.Seconds > 5 ||
+                Vector2.Distance(here, p.Position) <= 2 - EncounterHintPlanner.HintMargin + .001f),
+                "PT46 wait inside safe pocket");
+            var wait = old with { OriginUtc = at, Points = [new(here, 0), new(here, 2) { CommandVelocity = Vector2.Zero },
+                new(here - new Vector2(3,0), 2.5)] };
+            var waiting = new EncounterHintPlanner().Plan(request46 with
+                { Continuation = wait, ContinuationIndex = 0 }, CancellationToken.None);
+            Check(ReferenceEquals(waiting, wait), "PT46 keep an intentional safe wait");
+            var stuck = old with { OriginUtc = at, Points = [new(here, 0), new(here - new Vector2(12,0), 2)] };
+            var slowPlanner = new EncounterHintPlanner();
+            for (var i = 0; i <= 10; ++i)
+            {
+                var time = at.AddMilliseconds(i*100);
+                var sampled = slowPlanner.Plan(request46 with { Continuation = stuck, ContinuationIndex = 0,
+                    Now = time, Observation = new(here, Vector2.Zero, time, NavigationMotion.Instant) }, CancellationToken.None);
+                Check(i < 10 ? ReferenceEquals(sampled, stuck) : sampled.OriginUtc == time && sampled.PredictedHits == 0,
+                    $"PT46 retry only after one second without progress ({i})");
+            }
+            var locked = new EncounterHintPlanner().Plan(request46 with {
+                Observation = request46.Observation!.Value with { MovementLocked = true } }, CancellationToken.None);
+            Check(locked.Points.All(p => p.Position == here), "PT46 respect movement lock");
+        }
         for (double t = 3; t <= 5.15; t += .05)
         {
             var a = plan.Points.Last(p => p.Seconds <= t);
@@ -341,12 +418,56 @@ internal static class EurekaMechanicFeedChecks
                 Check(slow.ProjectedDeath, "PT50 expired sand must remain lethal after a later reset");
             }
         }
+        CheckWind(-293.247f,-290.71f,.624f,5.122f,3.967f,-299.458f,-304.494f,.335,7.766f);
         CheckWind(-294.742f,-309.956f,0,0,0,0,0,0,7.987f);
         CheckWind(-291.005f,-293.979f,4.998f,-.649f,2.644f,-299.489f,-305.562f,.443,7.989f);
         CheckWind(-293.682f,-309.152f,0,0,0,0,0,0,7.987f);
         CheckWind(-290.319f,-296.112f,-2.059f,4.731f,3.232f,-299.458f,-305.562f,.438,7.988f);
         CheckWind(-288.401f,-300.952f,-1.065f,-5.905f,0,-303.578f,-290.547f,.522,7.973f);
         CheckWind(-291.895f,-293.796f,-2.295f,5.544f,0,-299.519f,-305.501f,.496,7.976f);
+        // PT50, 2027-01-02. Following the final chase, sand expired 0.39s before wind.
+        void CheckReturn(Vector2 feet, Vector2 velocity, float speed, float left, float wind)
+        {
+            var pt = new EncounterContext();
+            var me = player with { Position = new(feet.X, 0, feet.Y),
+                Statuses = [new(0, 567, 0, 1, left), new(1, 4625, 0, 1, 0)] };
+            pt.Update(new(at, 1285, 0, 1, 2, [], [], [me, Actor(2, 0x4872, new(-304,-294)), helper])
+                { Events = [Cast(2, 43531), new MechanicEventMapEffect(1, 0x00020001), Cast(3, 43538, null, wind)] });
+            var snap = pt.Capture()!;
+            var request = new EncounterRouteRequest(snap, at, 1, feet, new(-304,-294), 30.67f, speed, velocity/speed)
+                { Observation = new NavigationObservation(feet, velocity, at, NavigationMotion.Instant) };
+            var planner = new EncounterHintPlanner();
+            var route = planner.Plan(request, CancellationToken.None);
+            Console.WriteLine($"PT50 return {feet} {planner.SearchExit} {route.Reason} {route.ProjectedDeath} " +
+                string.Join(" ", route.Points.Select(p => $"{p.Seconds:F2}@{p.Position.X:F1},{p.Position.Y:F1}")));
+            Check(route.Kind == EncounterRouteKind.Ready && !route.ProjectedDeath && route.PredictedHits == 0 &&
+                route.Points.Length >= 2, "PT50 after last chase: safe reset before wind");
+            var target = route.Points[^1].Position;
+            Check(snap.Residence!.UnsafeRegion.Distance(new(target.X,target.Y)) >= EncounterHintPlanner.HintMargin &&
+                route.Points[^2].Seconds < left, "PT50 stop on rock pending status removal");
+            var arrival = at.AddSeconds(route.Points[^2].Seconds);
+            var onRock = request with { Now = arrival, Position = target, Continuation = route,
+                Observation = new(target,Vector2.Zero,arrival,NavigationMotion.Instant),
+                Snapshot = snap with { CapturedAt = arrival, Residence = snap.Residence with
+                    { InitialSafeContact = .12, WindImmune = false } } };
+            var pending = planner.Plan(onRock, CancellationToken.None);
+            Check(pending.Points.Length >= 2 && pending.Points.All(p => Vector2.Distance(p.Position,target) < .01f),
+                "PT50 do not leave rock before receipt");
+            var clearedAt = arrival.AddSeconds(.2);
+            var clear = onRock with { Now = clearedAt, Observation = onRock.Observation!.Value with { At = clearedAt },
+                Continuation = pending, Snapshot = onRock.Snapshot with { CapturedAt = clearedAt,
+                    Residence = onRock.Snapshot.Residence! with { StatusPresent = false,
+                        InitialActive = false, InitialDeadline = DateTime.MaxValue, InitialSafeContact = .32 } } };
+            var reenter = planner.Plan(clear, CancellationToken.None);
+            Console.WriteLine($"PT50 reenter {planner.SearchExit} {reenter.Reason} {reenter.ProjectedDeath} " +
+                string.Join(" ", reenter.Points.Select(p => $"{p.Seconds:F2}@{p.Position.X:F1},{p.Position.Y:F1}")));
+            Check(!reenter.ProjectedDeath && reenter.PredictedHits == 0 &&
+                reenter.Points.Any(p => snap.Residence.UnsafeRegion.Distance(new(p.Position.X,p.Position.Y)) < -.6f),
+                "PT50 after receipt can acquire wind immunity");
+        }
+        CheckReturn(new(-311.4491f,-292.24408f),new(.809f,-1.281f),5.04f,2.683f,3.077f);
+        CheckReturn(new(-310.32578f,-293.1729f),new(1.634f,-4.768f),5.04f,2.217f,2.610f);
+        CheckReturn(new(-309.937f,-295.037f),new(.399f,-4.904f),4.92f,1.601f,1.994f);
         var ctx = new EncounterContext();
         var snapshot = Frame(ctx, 1099, 0, Cast(3, 31478));
         Check(snapshot.Hazards.Single().Shape.Contains(new(-300, -300)) && !snapshot.Hazards.Single().Shape.Contains(new(-289, -300)), "U10 mine has observed 10m footprint");
